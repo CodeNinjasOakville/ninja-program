@@ -122,8 +122,12 @@ const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 // Addresses that send the notification, not the parent's.
 const SYSTEM_SENDER = /no-?reply|do-?not-?reply|notifications?@|mailer|postmaster|bounce/i;
-// The CRM's own domains: never the parent's address.
-const CRM_DOMAINS = ["childcarecrm.com"];
+// The CRM's and our own domains: never the parent's address (e.g. oakvilleonca@codeninjas.com in a signature).
+const CRM_DOMAINS = ["childcarecrm.com", "codeninjas.com"];
+// The centre's own phone numbers (digits only, no leading 1): never the parent's.
+const CENTRE_PHONES = ["4162411411"];
+const phoneKey = (p) => { const d = String(p || "").replace(/\D/g, ""); return d.length === 11 && d[0] === "1" ? d.slice(1) : d; };
+const isCentrePhone = (p) => CENTRE_PHONES.includes(phoneKey(p));
 const clip = (s, n) => String(s || "").trim().slice(0, n);
 
 /**
@@ -173,16 +177,25 @@ export function parseInquiryEmail(mail, todayISO) {
     if (program) lead.gbs_type = program[1].trim();
   }
 
-  // No labelled email / phone: take the first one in the text that isn't the CRM's (or the sender's) own,
-  // e.g. not support@childcarecrm.com from the footer.
+  // Our own / the CRM's contact details are never the parent's, even when labelled
+  // (e.g. a "Phone: 416 241 1411 / Email: ...@codeninjas.com" location block).
+  const ownDomains = [...String(mail.from || "").matchAll(new RegExp(EMAIL_RE.source, "gi"))]
+    .map((m) => m[0].split("@")[1].toLowerCase()).concat(CRM_DOMAINS);
+  const isOwn = (e) => { const d = e.split("@")[1].toLowerCase(); return ownDomains.some((o) => d === o || d.endsWith("." + o)); };
+  const isCentreEmail = (e) => { const d = e.split("@")[1].toLowerCase(); return CRM_DOMAINS.some((o) => d === o || d.endsWith("." + o)); };
+  if (lead.email && isCentreEmail(lead.email)) lead.email = "";
+  if (lead.phone_number && isCentrePhone(lead.phone_number)) lead.phone_number = "";
+
+  // No labelled email / phone: take the first one in the text that isn't the CRM's (or the sender's,
+  // or ours) own, e.g. not support@childcarecrm.com from the footer.
   if (!lead.email) {
-    const ownDomains = [...String(mail.from || "").matchAll(new RegExp(EMAIL_RE.source, "gi"))]
-      .map((m) => m[0].split("@")[1].toLowerCase()).concat(CRM_DOMAINS);
-    const isOwn = (e) => { const d = e.split("@")[1].toLowerCase(); return ownDomains.some((o) => d === o || d.endsWith("." + o)); };
     const emails = text.match(new RegExp(EMAIL_RE.source, "gi")) || [];
     lead.email = emails.find((e) => !SYSTEM_SENDER.test(e) && !isOwn(e)) || "";
   }
-  if (!lead.phone_number) lead.phone_number = (text.match(PHONE_RE) || [""])[0];
+  if (!lead.phone_number) {
+    const phones = text.match(new RegExp(PHONE_RE.source, "g")) || [];
+    lead.phone_number = phones.find((p) => !isCentrePhone(p)) || "";
+  }
 
   for (const k of Object.keys(lead)) lead[k] = clip(lead[k], k === "comments" ? 4000 : 200);
   lead.inquiry_email = clip((subject ? `Subject: ${subject}\n\n` : "") + text, 20000);

@@ -30,6 +30,7 @@
       <button class="tab-btn active" data-group="ninjas">Ninjas</button>
       <button class="tab-btn" data-group="rewards">Belts &amp; Rewards</button>
       <button class="tab-btn" data-group="leads">Leads</button>
+      <button class="tab-btn" data-group="drive">Drive folders</button>
       <button class="tab-btn" data-group="settings">Settings</button>
       <span class="spacer"></span>
       <span id="saveStatus" class="save-status" role="status" aria-live="polite"></span>
@@ -302,6 +303,35 @@
           <tbody></tbody>
         </table>
         <div class="empty-state" id="printsEmpty">No prints waiting.</div>
+      </div>
+    </section>
+
+    <!-- ============ DRIVE FOLDERS ============ -->
+    <section id="tab-drive" class="tab-panel">
+      <p class="page-intro">Shared Google Drive folders for staff: where to put gold belt submissions, sensei games and so on.
+        Press <b>Open</b> to go to a folder (in a new tab). Everyone signed in sees the same list.</p>
+      <div class="banner" id="driveBanner"></div>
+      <div id="driveFolders" class="drive-grid"></div>
+      <div class="settings-card drive-form-card">
+        <h2 id="driveFormTitle">Add a folder</h2>
+        <div id="driveSuggestions" class="drive-suggestions"></div>
+        <div class="settings-field">
+          <label for="driveName">Name</label>
+          <input id="driveName" type="text" maxlength="100" placeholder="e.g. Gold belt submissions">
+        </div>
+        <div class="settings-field">
+          <label for="driveUrl">Google Drive link</label>
+          <input id="driveUrl" type="url" placeholder="https://drive.google.com/drive/folders/...">
+          <p class="muted drive-help">In Google Drive, right-click the folder → <b>Share</b> → <b>Copy link</b>, then paste it here.
+            Make sure staff have access to the folder in Drive.</p>
+        </div>
+        <div class="settings-field">
+          <label for="driveNote">What it's for (optional)</label>
+          <input id="driveNote" type="text" maxlength="300" placeholder="e.g. Senseis upload the Ninja's finished gold belt game here">
+        </div>
+        <button class="btn-primary" id="driveSaveBtn" type="button">Add folder</button>
+        <button class="btn-secondary" id="driveCancelBtn" type="button" style="display:none;">Cancel</button>
+        <div class="banner" id="driveFormBanner"></div>
       </div>
     </section>
 

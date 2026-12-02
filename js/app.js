@@ -312,7 +312,7 @@ document.getElementById("tagBeltsClose").addEventListener("click", () => {
 // PAGES: Ninjas, Belts & Rewards (3 parts), Leads, Settings (+ account)
 // ================================================================
 
-const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], settings: ["settings", "security"] };
+const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"] };
 let rewardsPart = "rewards"; // which part of Belts & Rewards is showing
 // The parts of Leads (tabs inside the page) and the element each one shows; see applyLeadsView.
 const LEADS_VIEWS = { upcoming: "upcomingLeads", inquiries: "inquiryLeads", messages: "leadMessages", table: "leadsTableWrap" };
@@ -326,6 +326,7 @@ function loadPanel(panel) {
   if (panel === "history") loadHistory();
   if (panel === "prints") loadPrints();
   if (panel === "active") loadActiveNinjas();
+  if (panel === "drive") loadDriveFolders();
 }
 
 function showPanels(panels) {
@@ -2140,6 +2141,19 @@ async function renderLeadMessages(leadsById, search) {
     el("h3", { text: `New messages (${messages.length})` }),
     el("span", { class: "muted", text: "Texts from families, from CRM emails. Reply in the CRM, then press ✓ Done." }),
   ]));
+  if (!q) {
+    const doneAll = el("button", { class: "btn-secondary btn-small", type: "button", text: `✓ Mark all ${messages.length} done` });
+    doneAll.addEventListener("click", async () => {
+      if (!(await confirmDialog("Mark All Done", `Take all ${messages.length} message${messages.length === 1 ? "" : "s"} off this list? They are kept, just not shown.`))) return;
+      try {
+        await api("/api/lead-messages/done-all", { method: "POST" });
+        loadLeads();
+      } catch (error) {
+        showBanner("leadsImportBanner", error.message, "error");
+      }
+    });
+    box.appendChild(el("div", { class: "inq-toolbar" }, [el("span", { class: "spacer" }), doneAll]));
+  }
   const grid = el("div", { class: "gbs-day" });
   messages.forEach((m) => {
     const card = el("div", { class: "gbs-card message" });
@@ -2247,6 +2261,17 @@ function inquiryLeadRow(row, flags) {
   const contact = el("div", { class: "inq-contact" });
   const contactLine = (value, href, dup, what) => {
     const line = el("div", { class: "inq-contact-line" }, [el("a", { href, text: value })]);
+    const copy = el("button", { class: "inq-copy", type: "button", title: `Copy the ${what}`, text: "⧉" });
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        copy.textContent = "✓";
+      } catch (_) {
+        copy.textContent = "✗"; // the browser didn't allow copying
+      }
+      setTimeout(() => { copy.textContent = "⧉"; }, 1200);
+    });
+    line.appendChild(copy);
     if (dup) line.appendChild(el("span", { class: "inq-dup", title: `Another lead has this same ${what}`, text: "dup" }));
     return line;
   };
@@ -2272,7 +2297,7 @@ function inquiryLeadRow(row, flags) {
   if (row.inquiry_email) {
     emailBox = el("div", { class: "inq-email", text: row.inquiry_email });
     emailBox.hidden = true;
-    const toggle = el("button", { class: "btn-secondary btn-small", type: "button", text: "Email ▾" });
+    const toggle = el("button", { class: "btn-secondary btn-small inq-email-toggle", type: "button", text: "Email ▾" });
     toggle.addEventListener("click", () => {
       emailBox.hidden = !emailBox.hidden;
       toggle.textContent = emailBox.hidden ? "Email ▾" : "Email ▴";
@@ -2305,12 +2330,125 @@ function inquiryLeadRow(row, flags) {
   return item;
 }
 
+// ---- Bulk tools for the New inquiries list ----
+let inquiryRowIds = []; // the inquiries showing now (for Select all and the "selected" buttons)
+
+// Our own contact details (like CENTRE_PHONES / codeninjas.com in supabase/functions/lead-inquiry/parse.js):
+// an inquiry with only these has no real contact.
+const isOwnPhone = (p) => { let d = String(p || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "1") d = d.slice(1); return d === "4162411411"; };
+const isOwnEmail = (e) => /@(.+\.)?codeninjas\.com$/i.test(String(e || "").trim());
+
+/** An inquiry with nothing to follow up on: no child, no parent, and no phone or email of the family's. */
+function isEmptyInquiry(r) {
+  const child = r.ninja_name && r.ninja_name !== NO_CHILD_NAME;
+  const phone = r.phone_number && !isOwnPhone(r.phone_number);
+  const email = r.email && !isOwnEmail(r.email);
+  return !child && !r.parent_name && !phone && !email;
+}
+
+async function runInquiryBulk(path, body, message) {
+  try {
+    const result = await api(path, { method: "POST", body: JSON.stringify(body) });
+    inquiryRowIds.forEach((id) => leadsSelected.delete(id));
+    await loadLeads();
+    updateLeadsSelectionUI();
+    showBanner("leadsImportBanner", message(result), "success");
+  } catch (error) {
+    showBanner("leadsImportBanner", error.message, "error");
+  }
+}
+
+function inquiryToolbar(rows) {
+  const bar = el("div", { class: "inq-toolbar" });
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  // Select all (the ones showing)
+  const all = el("input", { type: "checkbox", id: "inqSelectAll" });
+  all.addEventListener("change", () => {
+    inquiryRowIds.forEach((id) => { if (all.checked) leadsSelected.add(id); else leadsSelected.delete(id); });
+    document.querySelectorAll("#inquiryLeads .inq-check").forEach((cb) => { cb.checked = all.checked; });
+    updateLeadsSelectionUI();
+  });
+  bar.appendChild(el("label", { class: "inq-select-all" }, [all, document.createTextNode("Select all")]));
+
+  // What to do with the selected ones (shown once something is ticked)
+  const selected = el("span", { class: "inq-selected", id: "inqSelectedTools" });
+  const doneSel = el("button", { class: "btn-primary btn-small", type: "button", text: "✓ Mark selected complete" });
+  doneSel.addEventListener("click", () => {
+    const ids = inquiryRowIds.filter((id) => leadsSelected.has(id));
+    runInquiryBulk("/api/leads/inquiries/done", { ids }, (r) => `${plural(r.count, "inquiry")} marked complete: they are under Past & other leads now.`);
+  });
+  const delSel = el("button", { class: "btn-danger btn-small", type: "button", text: "Delete selected" });
+  delSel.addEventListener("click", async () => {
+    const ids = inquiryRowIds.filter((id) => leadsSelected.has(id));
+    if (!(await confirmDialog("Delete Inquiries", `Permanently delete ${plural(ids.length, "selected inquiry")}? This cannot be undone.`))) return;
+    runInquiryBulk("/api/leads/inquiries/delete", { ids }, (r) => `Deleted ${plural(r.deletedCount, "inquiry")}.`);
+  });
+  selected.append(el("span", { class: "inq-selected-count", id: "inqSelectedCount" }), doneSel, delSel);
+  bar.appendChild(selected);
+
+  bar.appendChild(el("span", { class: "spacer" }));
+
+  // Open / close every original email
+  const expand = el("button", { class: "btn-secondary btn-small", type: "button", text: "Open all emails" });
+  expand.addEventListener("click", () => {
+    const opening = expand.textContent.startsWith("Open");
+    document.querySelectorAll("#inquiryLeads .inq-row:not(.inq-header)").forEach((row) => {
+      const mail = row.querySelector(".inq-email");
+      if (mail && mail.hidden === opening) row.querySelector(".inq-email-toggle").click();
+    });
+    expand.textContent = opening ? "Close all emails" : "Open all emails";
+  });
+  bar.appendChild(expand);
+
+  // Clearing the whole list
+  const empty = rows.filter(isEmptyInquiry);
+  const menu = el("details", { class: "menu inq-clear-menu" }, [el("summary", { class: "btn-secondary btn-small", text: "Clear list ▾" })]);
+  const items = el("div", { class: "menu-items" });
+  const doneAll = el("button", { type: "button", text: `✓ Mark all ${rows.length} complete` });
+  doneAll.addEventListener("click", async () => {
+    if (!(await confirmDialog("Mark All Complete", `Move all ${plural(rows.length, "inquiry")} to Past & other leads, as they are?`))) return;
+    runInquiryBulk("/api/leads/inquiries/done", { all: true }, (r) => `${plural(r.count, "inquiry")} marked complete.`);
+  });
+  const delEmpty = el("button", { type: "button", title: "No child, no parent, and no phone or email except our own",
+    text: `Delete ${plural(empty.length, "inquiry")} with no details` });
+  delEmpty.disabled = !empty.length;
+  delEmpty.addEventListener("click", async () => {
+    if (!(await confirmDialog("Delete Empty Inquiries", `Permanently delete ${plural(empty.length, "inquiry")} with no child, parent, ` +
+      "phone or email (other than our own)? This cannot be undone.")) ) return;
+    runInquiryBulk("/api/leads/inquiries/delete", { ids: empty.map((r) => r.id) }, (r) => `Deleted ${plural(r.deletedCount, "empty inquiry")}.`);
+  });
+  const delAll = el("button", { class: "menu-danger", type: "button", text: `Delete all ${plural(rows.length, "inquiry")}…` });
+  delAll.addEventListener("click", async () => {
+    if (!(await confirmDialog("Delete All Inquiries", `Permanently delete all ${plural(rows.length, "new inquiry")}? ` +
+      "Leads already marked complete are not touched. This cannot be undone."))) return;
+    runInquiryBulk("/api/leads/inquiries/delete", { all: true }, (r) => `Deleted ${plural(r.deletedCount, "inquiry")}.`);
+  });
+  items.append(doneAll, delEmpty, delAll);
+  menu.appendChild(items);
+  bar.appendChild(menu);
+  return bar;
+}
+
+/** Keeps Select all and the "selected" buttons in step with the ticks. */
+function updateInquiryToolbar() {
+  const tools = document.getElementById("inqSelectedTools");
+  if (!tools) return;
+  const n = inquiryRowIds.filter((id) => leadsSelected.has(id)).length;
+  tools.style.display = n ? "" : "none";
+  document.getElementById("inqSelectedCount").textContent = `${n} selected`;
+  const all = document.getElementById("inqSelectAll");
+  all.checked = n > 0 && n === inquiryRowIds.length;
+  all.indeterminate = n > 0 && n < inquiryRowIds.length;
+}
+
 // Leads that came in from CRM inquiry emails and haven't been checked yet, newest first.
 function renderInquiryLeads(rows, flags, emptyText) {
   const box = document.getElementById("inquiryLeads");
   if (!box) return; // an old saved copy of the page without this list
   box.innerHTML = "";
   if (!rows.length) {
+    inquiryRowIds = [];
     box.appendChild(el("div", { class: "empty-state", text: emptyText }));
     return;
   }
@@ -2318,11 +2456,14 @@ function renderInquiryLeads(rows, flags, emptyText) {
     el("h3", { text: `New inquiries to follow up (${rows.length})` }),
     el("span", { class: "muted", text: "From CRM emails, newest first. Check the email, fill in what's missing, then Mark complete." }),
   ]));
+  inquiryRowIds = rows.map((r) => r.id);
+  box.appendChild(inquiryToolbar(rows));
   const list = el("div", { class: "inq-list" }, [
     el("div", { class: "inq-row inq-header" }, ["Received", "Who", "Contact", "Still needed", ""].map((t) => el("div", { text: t }))),
   ]);
   [...rows].sort((a, b) => b.entry_number - a.entry_number).forEach((row) => list.appendChild(inquiryLeadRow(row, flags)));
   box.appendChild(list);
+  updateInquiryToolbar();
 }
 
 // ---- The parts of Leads, shown one at a time: Upcoming GBS (the default), New inquiries,
@@ -2487,6 +2628,7 @@ function updateLeadsSelectionUI() {
     count > 0 ? `${count} selected` : "";
   document.getElementById("deleteSelectedLeadsBtn").style.display =
     count > 0 ? "inline-block" : "none";
+  updateInquiryToolbar();
 }
 
 document.getElementById("leadsSearch").addEventListener("input", () => loadLeads());
@@ -3648,6 +3790,122 @@ document.getElementById("printedSubmit").addEventListener("click", async () => {
     btn.disabled = false;
   }
 });
+
+// ================================================================
+// DRIVE FOLDERS: shared Google Drive links for staff (js/api/drive.js)
+// ================================================================
+
+const DRIVE_SUGGESTIONS = ["Gold belt submissions", "Sensei game submissions", "Ninja project showcase", "Staff training"];
+let driveFolders = [];
+let driveEditing = -1; // index being edited, -1 = adding a new one
+
+async function loadDriveFolders() {
+  const box = document.getElementById("driveFolders");
+  if (!box) return; // an old saved copy of the page without this tab
+  try {
+    driveFolders = await api("/api/drive-folders");
+  } catch (error) {
+    showBanner("driveBanner", error.message, "error");
+    return;
+  }
+  renderDriveFolders();
+}
+
+function renderDriveFolders() {
+  const box = document.getElementById("driveFolders");
+  box.innerHTML = "";
+  if (!driveFolders.length) {
+    box.appendChild(el("div", { class: "empty-state", text: "No folders yet. Add the first one below." }));
+  }
+  driveFolders.forEach((f, i) => {
+    const open = el("a", { class: "btn-primary btn-small", href: f.url, target: "_blank", rel: "noopener noreferrer", text: "Open ↗" });
+    const edit = el("button", { class: "btn-icon btn-edit", type: "button", title: "Edit this folder", text: "✎" });
+    edit.addEventListener("click", () => startDriveEdit(i));
+    const remove = el("button", { class: "btn-icon", type: "button", title: "Remove from this list (the folder in Drive is not touched)", text: "✕" });
+    remove.addEventListener("click", async () => {
+      if (!(await confirmDialog("Remove Folder", `Remove "${f.name}" from this list?\n\nThe folder itself stays in Google Drive.`))) return;
+      await saveDriveFolders(driveFolders.filter((_, j) => j !== i), `Removed "${f.name}".`);
+    });
+    const card = el("div", { class: "drive-card" }, [
+      el("div", { class: "drive-card-head" }, [
+        el("span", { class: "drive-icon", text: "📁" }),
+        el("span", { class: "drive-name", text: f.name }),
+        el("span", { class: "drive-tools" }, [edit, remove]),
+      ]),
+    ]);
+    if (f.note) card.appendChild(el("div", { class: "drive-note", text: f.note }));
+    card.appendChild(el("div", { class: "drive-card-foot" }, [open]));
+    box.appendChild(card);
+  });
+
+  // Quick names for the usual folders not added yet
+  const sugg = document.getElementById("driveSuggestions");
+  sugg.innerHTML = "";
+  const have = new Set(driveFolders.map((f) => f.name.toLowerCase()));
+  const missing = DRIVE_SUGGESTIONS.filter((s) => !have.has(s.toLowerCase()));
+  if (driveEditing < 0 && missing.length) {
+    sugg.appendChild(el("span", { class: "muted", text: "Quick add:" }));
+    missing.forEach((name) => {
+      const chip = el("button", { class: "drive-chip", type: "button", text: "+ " + name });
+      chip.addEventListener("click", () => {
+        document.getElementById("driveName").value = name;
+        document.getElementById("driveUrl").focus();
+      });
+      sugg.appendChild(chip);
+    });
+  }
+}
+
+function startDriveEdit(i) {
+  driveEditing = i;
+  const f = driveFolders[i];
+  document.getElementById("driveName").value = f.name;
+  document.getElementById("driveUrl").value = f.url;
+  document.getElementById("driveNote").value = f.note || "";
+  document.getElementById("driveFormTitle").textContent = `Edit "${f.name}"`;
+  document.getElementById("driveSaveBtn").textContent = "Save changes";
+  document.getElementById("driveCancelBtn").style.display = "";
+  hideBanner("driveFormBanner");
+  renderDriveFolders();
+  document.getElementById("driveName").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function resetDriveForm() {
+  driveEditing = -1;
+  ["driveName", "driveUrl", "driveNote"].forEach((id) => { document.getElementById(id).value = ""; });
+  document.getElementById("driveFormTitle").textContent = "Add a folder";
+  document.getElementById("driveSaveBtn").textContent = "Add folder";
+  document.getElementById("driveCancelBtn").style.display = "none";
+}
+
+async function saveDriveFolders(list, message) {
+  hideBanner("driveBanner");
+  try {
+    driveFolders = await api("/api/drive-folders", { method: "PUT", body: JSON.stringify({ folders: list }) });
+    resetDriveForm();
+    renderDriveFolders();
+    showBanner("driveBanner", message, "success");
+    return true;
+  } catch (error) {
+    showBanner("driveFormBanner", error.message, "error");
+    return false;
+  }
+}
+
+if (document.getElementById("driveSaveBtn")) {
+  document.getElementById("driveSaveBtn").addEventListener("click", () => {
+    hideBanner("driveFormBanner");
+    const folder = {
+      name: document.getElementById("driveName").value.trim(),
+      url: document.getElementById("driveUrl").value.trim(),
+      note: document.getElementById("driveNote").value.trim(),
+    };
+    const list = [...driveFolders];
+    if (driveEditing >= 0) list[driveEditing] = folder; else list.push(folder);
+    saveDriveFolders(list, driveEditing >= 0 ? `Saved "${folder.name}".` : `Added "${folder.name}".`);
+  });
+  document.getElementById("driveCancelBtn").addEventListener("click", () => { hideBanner("driveFormBanner"); resetDriveForm(); renderDriveFolders(); });
+}
 
 // ================================================================
 // SETTINGS

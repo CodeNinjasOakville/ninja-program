@@ -176,6 +176,29 @@ route("POST", "/api/leads/:id/inquiry-done", ({ params }) => {
   return { ok: true };
 });
 
+// Several new inquiries at once: {ids: [...]} or {all: true}. Only ever touches leads that are
+// still new inquiries, so "all" can never reach the rest of the Leads list.
+function inquiryIds(body) {
+  const all = conn.all("SELECT id FROM leads WHERE inquiry_status = 'new'").map((r) => r.id);
+  if (body && body.all) return all;
+  const wanted = new Set(((body && body.ids) || []).map(Number));
+  const ids = all.filter((id) => wanted.has(id));
+  if (!wanted.size) throw new ApiError("No inquiries were chosen.");
+  return ids;
+}
+
+route("POST", "/api/leads/inquiries/done", ({ body }) => {
+  const ids = inquiryIds(body);
+  conn.transaction(() => ids.forEach((id) => conn.run("UPDATE leads SET inquiry_status = '' WHERE id = ?", [id])));
+  return { ok: true, count: ids.length };
+});
+
+route("POST", "/api/leads/inquiries/delete", ({ body }) => {
+  const ids = inquiryIds(body);
+  conn.transaction(() => ids.forEach((id) => conn.run("DELETE FROM leads WHERE id = ?", [id])));
+  return { ok: true, deletedCount: ids.length };
+});
+
 route("DELETE", "/api/leads/:id", ({ params }) => {
   conn.run("DELETE FROM leads WHERE id = ?", [params.id]);
   return { ok: true };
@@ -223,6 +246,13 @@ route("GET", "/api/lead-messages", () => {
       const lead_name = messageLeadName(m);
       return { ...m, lead_name, leads: leads.filter((l) => sameParent(lead_name, l.parent_name)).sort((x, y) => y.id - x.id) };
     });
+});
+
+// Every new message dealt with at once: they leave the list (they are kept).
+route("POST", "/api/lead-messages/done-all", () => {
+  const count = conn.get("SELECT COUNT(*) AS c FROM lead_messages WHERE status = 'new'").c;
+  conn.run("UPDATE lead_messages SET status = '' WHERE status = 'new'");
+  return { ok: true, count };
 });
 
 // Someone has dealt with the message: it leaves the list (it is kept).

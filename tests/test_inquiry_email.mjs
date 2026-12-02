@@ -124,6 +124,15 @@ const forwardedByStaff = parseInquiryEmail({ from: "Front Desk <frontdesk@exampl
   text: "From: ChildcareCRM <notifications@childcarecrm.com>\nTo: frontdesk@example.org\n\n" + ccrmText("") }, TODAY);
 check("forwarded without a parent email: neither the CRM's nor our own address is used", forwardedByStaff.email === "", forwardedByStaff.email);
 
+// ---- our own contact details (signature / location block) are never taken as the parent's
+const ownSig = parseInquiryEmail({ from: ccrmFrom, text: CCRM_INTRO +
+  "\n\nCode Ninjas Oakville\n(416) 241-1411\noakvilleonca@codeninjas.com" }, TODAY);
+check("unlabelled: our own email and phone are skipped", ownSig.email === "" && ownSig.phone_number === "", pick(ownSig, ["email", "phone_number"]));
+const ownLabelled = parseInquiryEmail({ from: ccrmFrom, text: [CCRM_INTRO, "", "Phone: 1-416-241-1411",
+  "Email: OakvilleONCA@codeninjas.com", "", "Questions? Call 905-555-0199 or write morgan.v@example.com"].join("\n") }, TODAY);
+check("labelled own details dropped, the parent's found elsewhere",
+  ownLabelled.email === "morgan.v@example.com" && ownLabelled.phone_number === "905-555-0199", pick(ownLabelled, ["email", "phone_number"]));
+
 // ---- LineLeader "Daily Tour Email": every tour that day in one email, told apart from inquiries
 const tourChild = (name, age, dob) => [`Name: ${name}`, "Preferred Name:", `Current Age: ${age}`, `Date of Birth: ${dob}`,
   "Gender:", "Expected Start Date:", "Comments:", "Child Schedule:", "Monday\tTuesday\tWednesday\tThursday\tFriday",
@@ -268,6 +277,28 @@ check("done: off the list, still kept", messages.length === 1 && conn.get("SELEC
 missing = null;
 try { await handleRequest("POST", "/api/lead-messages/99999/done"); } catch (e) { missing = e.message; }
 check("done on a message that is gone says so", missing === "That message no longer exists.", missing);
+await handleRequest("POST", "/api/lead-messages/done-all");
+check("mark all messages done", (await handleRequest("GET", "/api/lead-messages")).length === 0 && conn.get("SELECT COUNT(*) AS c FROM lead_messages").c === 3);
+
+// ---- in the app: bulk tools on the New inquiries list only ever touch new inquiries
+const addInquiry = (n, name) => conn.run(`INSERT INTO leads (entry_number, ninja_name, lead_date, inquiry_status) VALUES (?, ?, '2026-11-20', 'new')`, [n, name]);
+[[10, "Inq A"], [11, "Inq B"], [12, "Inq C"], [13, "Inq D"]].forEach(([n, name]) => addInquiry(n, name));
+const idOf = (name) => conn.get("SELECT id FROM leads WHERE ninja_name = ?", [name]).id;
+const newInquiries = () => conn.all("SELECT ninja_name FROM leads WHERE inquiry_status = 'new' ORDER BY entry_number").map((r) => r.ninja_name).join();
+const normalBefore = conn.get("SELECT COUNT(*) AS c FROM leads WHERE inquiry_status <> 'new' OR inquiry_status IS NULL").c;
+let r = await handleRequest("POST", "/api/leads/inquiries/done", { ids: [idOf("Inq A"), idOf("Older Lead")] });
+check("mark selected complete: only the inquiry is changed", r.count === 1 && newInquiries() === "Inq B,Inq C,Inq D", newInquiries());
+r = await handleRequest("POST", "/api/leads/inquiries/delete", { ids: [idOf("Inq B"), idOf("Blake Fox")] });
+check("delete selected: a normal lead in the list is not deleted", r.deletedCount === 1 && !!conn.get("SELECT id FROM leads WHERE ninja_name = 'Blake Fox'"), r);
+r = await handleRequest("POST", "/api/leads/inquiries/delete", { all: true });
+check("delete all inquiries: the rest of Leads stays", r.deletedCount === 2 && newInquiries() === ""
+  && conn.get("SELECT COUNT(*) AS c FROM leads").c === normalBefore + 1, r); // + Inq A, now a normal lead
+addInquiry(20, "Inq E");
+r = await handleRequest("POST", "/api/leads/inquiries/done", { all: true });
+check("mark all complete", r.count === 1 && newInquiries() === "", r);
+missing = null;
+try { await handleRequest("POST", "/api/leads/inquiries/delete", {}); } catch (e) { missing = e.message; }
+check("nothing chosen says so (and deletes nothing)", missing === "No inquiries were chosen.", missing);
 closeDatabase();
 
 finish("Inquiry emails");
