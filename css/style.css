@@ -426,17 +426,54 @@ td.zero { color: #b8bdc8; }
 
 /* New inquiries from CRM emails: amber, at the very top of Leads */
 .gbs-inquiries { background: #fffaf0; border: 1px solid #f3dfb0; border-radius: 8px; padding: 12px 14px; }
-.gbs-card.inquiry { border-left-color: #e0a100; }
 .gbs-inquiry-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.gbs-inquiry-tag { background: #e0a100; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 700; }
-.gbs-asked { font-weight: 600; color: var(--accent-dark); }
-.gbs-warnings-head { font-size: 11.5px; color: #8a5a00; align-self: center; }
 .gbs-original summary { cursor: pointer; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .gbs-original-text {
   margin-top: 6px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   background: #f7f8fb; border-radius: 6px; padding: 8px 10px; font-size: 12px;
 }
 .gbs-inquiry-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* New inquiries: one row each (received / who / contact / still needed / actions) */
+.inq-list { background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.inq-row {
+  display: grid; grid-template-columns: 110px minmax(180px, 1.4fr) minmax(170px, 1fr) minmax(150px, 1fr) auto;
+  gap: 4px 16px; align-items: center; padding: 10px 14px; border-top: 1px solid #eef0f4;
+}
+.inq-row:first-child { border-top: none; }
+.inq-row:not(.inq-header):hover, .inq-row.open { background: #fbfcfe; }
+.inq-header { padding: 7px 14px; background: #f7f8fb; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.inq-when { display: flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; }
+.inq-check { margin: 0; }
+.inq-who { min-width: 0; }
+.inq-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.inq-name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.inq-name.none { font-weight: 600; font-style: italic; color: var(--muted); }
+.inq-age { color: var(--muted); font-size: 12px; }
+.inq-title .enrolled-badge { margin-left: 0; }
+.inq-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.inq-comments { font-size: 12px; margin-top: 2px; color: #4b5263; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inq-contact { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inq-contact-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.inq-contact a { color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inq-contact a:hover { text-decoration: underline; }
+.inq-dup { flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #8a5a00; background: #fff3d6; border-radius: 4px; padding: 0 5px; cursor: help; }
+.inq-none { color: var(--muted); font-style: italic; }
+.inq-missing { color: #8a5a00; font-size: 12.5px; }
+.inq-missing b { font-weight: 700; }
+.inq-ready { color: #1f7a3d; font-weight: 600; font-size: 12.5px; }
+.inq-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.inq-email {
+  grid-column: 1 / -1; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: #f7f8fb; border: 1px solid #eef0f4; border-radius: 6px; padding: 10px 12px; font-size: 12px; margin-top: 6px;
+}
+@media (max-width: 1000px) {
+  .inq-header { display: none; }
+  .inq-row { grid-template-columns: 1fr auto; }
+  .inq-when { grid-column: 1 / -1; order: -1; font-size: 12px; }
+  .inq-who, .inq-contact, .inq-missing, .inq-ready { grid-column: 1 / -1; }
+  .inq-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
 
 /* Text messages from families (CRM emails): blue, above the inquiries */
 .gbs-messages { background: #f2f7ff; border: 1px solid #c9dcf7; border-radius: 8px; padding: 12px 14px; }

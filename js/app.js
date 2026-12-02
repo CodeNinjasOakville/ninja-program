@@ -2021,20 +2021,12 @@ function leadContact(icon, value, href, dup, dupWhat) {
 
 const NO_CHILD_NAME = "(child's name not found)"; // what supabase/schema.sql add_lead_inquiry() saves
 
-// inquiry: a lead that arrived from a CRM email and nobody has checked yet.
-function upcomingLeadCard(row, flags, inquiry = false) {
-  const card = el("div", { class: "gbs-card" + (inquiry ? " inquiry" : "") });
+function upcomingLeadCard(row, flags) {
+  const card = el("div", { class: "gbs-card" });
 
-  // When (for an inquiry: that it is new, and when it came in)
+  // When
   const head = el("div", { class: "gbs-card-head" });
-  if (inquiry) {
-    head.appendChild(el("div", { class: "gbs-inquiry-label" }, [
-      el("span", { class: "gbs-inquiry-tag", text: "✉ New inquiry" }),
-      el("span", { class: "muted", text: row.lead_date ? `received ${row.lead_date}` : "" }),
-    ]));
-  } else {
-    head.appendChild(el("div", { class: "gbs-time" + (row.gbs_time ? "" : " missing"), text: row.gbs_time || "Time not set" }));
-  }
+  head.appendChild(el("div", { class: "gbs-time" + (row.gbs_time ? "" : " missing"), text: row.gbs_time || "Time not set" }));
   const tools = el("div", { class: "gbs-card-tools" });
   const box = el("input", { type: "checkbox", title: "Select (for totem tags or delete)" });
   box.checked = leadsSelected.has(row.id);
@@ -2059,9 +2051,6 @@ function upcomingLeadCard(row, flags, inquiry = false) {
     who.appendChild(badge);
   }
   card.appendChild(who);
-  if (inquiry && (row.gbs_date || row.gbs_time)) {
-    card.appendChild(el("div", { class: "gbs-asked", text: `Asked for: ${[row.gbs_date, row.gbs_time].filter(Boolean).join(" at ")}` }));
-  }
 
   // Parent + how to reach them
   const contact = el("div", { class: "gbs-parent" });
@@ -2081,52 +2070,11 @@ function upcomingLeadCard(row, flags, inquiry = false) {
   }
 
   // Things to sort out before they arrive
-  // (for an inquiry: what still has to be filled in)
   const warnings = [];
-  if (inquiry) {
-    if (!childName) warnings.push("Child's name");
-    if (!row.age) warnings.push("Age");
-    if (!row.phone_number && !row.email) warnings.push("Phone or email");
-    if (!row.gbs_date) warnings.push("GBS date");
-    if (!row.gbs_time) warnings.push("GBS time");
-  } else {
-    if (!row.gbs_time) warnings.push("No GBS time");
-    if (!row.phone_number && !row.email) warnings.push("No phone or email");
-    if (!row.staff_name) warnings.push("No staff assigned");
-  }
-  if (warnings.length) {
-    card.appendChild(el("div", { class: "gbs-warnings" }, [
-      ...(inquiry ? [el("b", { class: "gbs-warnings-head", text: "Still needed:" })] : []),
-      ...warnings.map((w) => el("span", { text: (inquiry ? "" : "\u26a0 ") + w })),
-    ]));
-  }
-
-  if (inquiry) {
-    if (row.inquiry_email) {
-      card.appendChild(el("details", { class: "gbs-original" }, [
-        el("summary", { text: "Original email" }),
-        el("div", { class: "gbs-original-text", text: row.inquiry_email }),
-      ]));
-    }
-    const actions = el("div", { class: "gbs-inquiry-actions" });
-    const fill = el("button", { class: "btn-secondary btn-small", type: "button", text: "\u270e Fill in details" });
-    fill.addEventListener("click", () => openLeadModal(row));
-    const done = el("button", { class: "btn-primary btn-small", type: "button", title: "Checked and filled in: move it to the normal leads", text: "\u2713 Mark complete" });
-    done.addEventListener("click", async () => {
-      if (warnings.length && !(await confirmDialog("Mark Complete",
-        `Still missing for ${childName || "this lead"}: ${warnings.join(", ")}.\n\nMark it complete anyway?`))) return;
-      done.disabled = true;
-      try {
-        await api(`/api/leads/${row.id}/inquiry-done`, { method: "POST" });
-        loadLeads();
-      } catch (error) {
-        showBanner("leadsImportBanner", error.message, "error");
-        done.disabled = false;
-      }
-    });
-    actions.append(fill, done);
-    card.appendChild(actions);
-  }
+  if (!row.gbs_time) warnings.push("No GBS time");
+  if (!row.phone_number && !row.email) warnings.push("No phone or email");
+  if (!row.staff_name) warnings.push("No staff assigned");
+  if (warnings.length) card.appendChild(el("div", { class: "gbs-warnings" }, warnings.map((w) => el("span", { text: "⚠ " + w }))));
 
   const foot = el("div", { class: "gbs-card-foot" });
   if (row.staff_name) foot.appendChild(el("span", { class: "gbs-chip", text: `Staff: ${row.staff_name}` }));
@@ -2247,6 +2195,116 @@ async function renderLeadMessages(leadsById, search) {
   box.appendChild(grid);
 }
 
+// "2026-12-02" -> "Today" / "Yesterday" / "Dec 2" (anything that isn't a date is shown as it is).
+function inquiryDayLabel(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso || "");
+  const day = new Date(+m[1], +m[2] - 1, +m[3]);
+  const now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return day.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(day.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+// One new inquiry as a single row: who / how to reach them / what's missing / actions.
+// The original email opens underneath the row.
+function inquiryLeadRow(row, flags) {
+  const item = el("div", { class: "inq-row" });
+  const childName = row.ninja_name && row.ninja_name !== NO_CHILD_NAME ? row.ninja_name : "";
+
+  // Select box + who it is (child, else parent, else "no name")
+  const box = el("input", { type: "checkbox", class: "inq-check", title: "Select (for totem tags or delete)" });
+  box.checked = leadsSelected.has(row.id);
+  box.addEventListener("change", () => {
+    if (box.checked) leadsSelected.add(row.id); else leadsSelected.delete(row.id);
+    updateLeadsSelectionUI();
+  });
+  const title = el("div", { class: "inq-title" });
+  if (childName) {
+    title.appendChild(el("span", { class: "inq-name", text: childName }));
+    if (row.age) title.appendChild(el("span", { class: "inq-age", text: `age ${row.age}` }));
+  } else if (row.parent_name) {
+    title.appendChild(el("span", { class: "inq-name", text: row.parent_name }));
+    title.appendChild(el("span", { class: "inq-age", text: "parent" }));
+  } else {
+    title.appendChild(el("span", { class: "inq-name none", text: "No name in email" }));
+  }
+  if (row.enrolled) {
+    const badge = el("button", { class: "enrolled-badge", type: "button", title: "This child is now a Ninja - open their page", text: "Enrolled" });
+    badge.addEventListener("click", () => openNinjaProfile({ uid: row.ninja_uid }));
+    title.appendChild(badge);
+  }
+  const sub = [`#${row.entry_number}`];
+  if (childName && row.parent_name) sub.push(`Parent: ${row.parent_name}`);
+  if (row.gbs_type) sub.push(row.gbs_type);
+  if (row.gbs_date || row.gbs_time) sub.push(`Asked for ${[row.gbs_date, row.gbs_time].filter(Boolean).join(" at ")}`);
+  const who = el("div", { class: "inq-who" }, [title, el("div", { class: "inq-sub", text: sub.join(" · ") })]);
+  const comments = String(row.comments || "").trim();
+  if (comments) who.appendChild(el("div", { class: "inq-comments", title: comments, text: `“${comments}”` }));
+
+  // How to reach them
+  const contact = el("div", { class: "inq-contact" });
+  const contactLine = (value, href, dup, what) => {
+    const line = el("div", { class: "inq-contact-line" }, [el("a", { href, text: value })]);
+    if (dup) line.appendChild(el("span", { class: "inq-dup", title: `Another lead has this same ${what}`, text: "dup" }));
+    return line;
+  };
+  if (row.phone_number) contact.appendChild(contactLine(row.phone_number, "tel:" + String(row.phone_number).replace(/[^\d+]/g, ""), flags.isDupPhone(row), "phone number"));
+  if (row.email) contact.appendChild(contactLine(row.email, "mailto:" + row.email, flags.isDupEmail(row), "email"));
+  if (!row.phone_number && !row.email) contact.appendChild(el("span", { class: "inq-none", text: "No phone or email" }));
+
+  // What still has to be filled in
+  const missing = [];
+  if (!childName) missing.push("child's name");
+  if (!row.age) missing.push("age");
+  if (!row.phone_number && !row.email) missing.push("phone or email");
+  if (!row.gbs_date && !row.gbs_time) missing.push("GBS date & time");
+  else if (!row.gbs_date) missing.push("GBS date");
+  else if (!row.gbs_time) missing.push("GBS time");
+  const status = missing.length
+    ? el("div", { class: "inq-missing" }, [el("b", { text: "Missing: " }), document.createTextNode(missing.join(", "))])
+    : el("div", { class: "inq-ready", text: "✓ All details in" });
+
+  // Received + actions
+  const actions = el("div", { class: "inq-actions" });
+  let emailBox = null;
+  if (row.inquiry_email) {
+    emailBox = el("div", { class: "inq-email", text: row.inquiry_email });
+    emailBox.hidden = true;
+    const toggle = el("button", { class: "btn-secondary btn-small", type: "button", text: "Email ▾" });
+    toggle.addEventListener("click", () => {
+      emailBox.hidden = !emailBox.hidden;
+      toggle.textContent = emailBox.hidden ? "Email ▾" : "Email ▴";
+      item.classList.toggle("open", !emailBox.hidden);
+    });
+    actions.appendChild(toggle);
+  }
+  const fill = el("button", { class: "btn-secondary btn-small", type: "button", title: "Fill in the missing details", text: "✎ Edit" });
+  fill.addEventListener("click", () => openLeadModal(row));
+  const done = el("button", { class: "btn-primary btn-small", type: "button", title: "Checked and filled in: move it to the normal leads", text: "✓ Mark complete" });
+  done.addEventListener("click", async () => {
+    if (missing.length && !(await confirmDialog("Mark Complete",
+      `Still missing for ${childName || row.parent_name || "this lead"}: ${missing.join(", ")}.\n\nMark it complete anyway?`))) return;
+    done.disabled = true;
+    try {
+      await api(`/api/leads/${row.id}/inquiry-done`, { method: "POST" });
+      loadLeads();
+    } catch (error) {
+      showBanner("leadsImportBanner", error.message, "error");
+      done.disabled = false;
+    }
+  });
+  actions.append(fill, done);
+
+  item.append(
+    el("div", { class: "inq-when", title: row.lead_date ? `Received ${row.lead_date}` : "" }, [box, el("span", { text: inquiryDayLabel(row.lead_date) || "—" })]),
+    who, contact, status, actions,
+  );
+  if (emailBox) item.appendChild(emailBox);
+  return item;
+}
+
 // Leads that came in from CRM inquiry emails and haven't been checked yet, newest first.
 function renderInquiryLeads(rows, flags, emptyText) {
   const box = document.getElementById("inquiryLeads");
@@ -2258,12 +2316,13 @@ function renderInquiryLeads(rows, flags, emptyText) {
   }
   box.appendChild(el("div", { class: "gbs-upcoming-head" }, [
     el("h3", { text: `New inquiries to follow up (${rows.length})` }),
-    el("span", { class: "muted", text: "Added automatically from CRM emails. Check the details against the original email, " +
-      "fill in what's missing, then press ✓ Mark complete." }),
+    el("span", { class: "muted", text: "From CRM emails, newest first. Check the email, fill in what's missing, then Mark complete." }),
   ]));
-  const grid = el("div", { class: "gbs-day" });
-  [...rows].sort((a, b) => b.entry_number - a.entry_number).forEach((row) => grid.appendChild(upcomingLeadCard(row, flags, true)));
-  box.appendChild(grid);
+  const list = el("div", { class: "inq-list" }, [
+    el("div", { class: "inq-row inq-header" }, ["Received", "Who", "Contact", "Still needed", ""].map((t) => el("div", { text: t }))),
+  ]);
+  [...rows].sort((a, b) => b.entry_number - a.entry_number).forEach((row) => list.appendChild(inquiryLeadRow(row, flags)));
+  box.appendChild(list);
 }
 
 // ---- The parts of Leads, shown one at a time: Upcoming GBS (the default), New inquiries,
