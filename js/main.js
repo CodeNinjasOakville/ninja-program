@@ -5,6 +5,7 @@
 //   sync/login.js     sign-in screens          core/db.js     tables + SQL helpers (local working copy)
 //   api/*             the old Flask routes     app.js         the screens (original UI)
 //   sync/account_panel.js  the Account tab     sync/config.js  your Supabase address + key
+//   help/help_page.js      the Help page (user guide in help/guide.md)
 
 import { setStorageScope, prefs } from "./core/storage.js";
 import { loadEngine } from "./core/engine.js";
@@ -15,6 +16,7 @@ import { SupabaseClient, switchableStore } from "./sync/supabase.js";
 import { Sync } from "./sync/sync.js";
 import { showLogin, showChoosePassword, showMessage, hideLogin } from "./sync/login.js";
 import { initAccountPanel } from "./sync/account_panel.js";
+import { initHelpPage } from "./help/help_page.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./sync/config.js";
 
 // Don't run inside someone else's page (click-jacking). GitHub Pages can't send the header for this.
@@ -140,6 +142,7 @@ async function begin(client, sync, store) {
   setInterval(() => { if (waiting) refreshWhenIdle(); }, 3000);
 
   initAccountPanel({ client, sync, signOut, refreshApp: () => window.ninjaReload() });
+  initHelpPage();
   startAutoLock(signOut);
 }
 

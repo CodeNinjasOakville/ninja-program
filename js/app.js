@@ -309,10 +309,10 @@ document.getElementById("tagBeltsClose").addEventListener("click", () => {
 });
 
 // ================================================================
-// PAGES: Ninjas, Belts & Rewards (3 parts), Leads, Settings (+ account)
+// PAGES: Ninjas, Belts & Rewards (4 parts), Leads, Drive folders, Settings (+ account), Help (js/help/help_page.js)
 // ================================================================
 
-const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"] };
+const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"], help: ["help"] };
 let rewardsPart = "rewards"; // which part of Belts & Rewards is showing
 // The parts of Leads (tabs inside the page) and the element each one shows; see applyLeadsView.
 const LEADS_VIEWS = { upcoming: "upcomingLeads", inquiries: "inquiryLeads", messages: "leadMessages", table: "leadsTableWrap" };

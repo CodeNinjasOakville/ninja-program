@@ -1,0 +1,410 @@
+# Ninja Program — User Guide
+
+This guide explains every page and button in the Ninja Program. Inside the app, press **Help** in the top bar to read it and search it. Press **Download PDF** on the Help page for a printable copy that always matches this version of the app.
+
+## Getting started
+
+### What the Ninja Program is
+
+The Ninja Program keeps everything about our Ninjas, their families, belts, rewards, 3D prints and leads in one place. The whole team shares the same data: a change you make shows up on a teammate's screen within about 15 seconds.
+
+The top bar has six pages:
+
+- **Ninjas** — everyone enrolled now, their classes and the JR Ninjas view.
+- **Belts & Rewards** — Rewards owed, Belt-ups, Rewards given and the 3D print queue.
+- **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session).
+- **Drive folders** — the shared Google Drive folders staff use.
+- **Settings** — the lists used in the forms, plus your account (password, sync, auto sign-out).
+- **Help** — this guide, with a search box.
+
+### Signing in
+
+1. Open the app's link in Chrome, Edge, Firefox or Safari.
+2. Enter your email and password and press **Sign in**.
+3. Tick **Keep me signed in on this device** only on your own computer or tablet. Left unticked, you are signed out when the browser tab is closed.
+
+Need an account? Ask the person who runs your Ninja Program to invite you. You will get an email with a link; open it, choose a password (at least 12 characters) and press **Save password and continue**.
+
+> Tip: four or more random words joined together make a strong password that is easy to remember.
+
+### Forgot password
+
+On the sign-in screen press **Forgot password?**, type your email and press **Email me a reset link**. Open the link in the email on the same device, then choose a new password. If the link says it has expired, ask for a new one.
+
+### Signing out and auto sign-out
+
+Press **Sign out** in the top right corner. Any changes that have not been sent yet are sent first.
+
+The app also signs you out by itself when the device has not been used for a while (1 hour unless you change it). To change this, go to **Settings** and pick a time under **Auto sign-out**: 15 minutes, 30 minutes, 1 hour, 4 hours, or Never (not recommended).
+
+### Saving and syncing
+
+There is no Save button for the data: every change is saved as you make it. The pill in the top bar shows where things stand:
+
+- **Synced** — everything is saved to the shared database.
+- **Syncing...** — sending or receiving changes.
+- **NOT SAVED - offline?** — the internet connection dropped. Your changes stay on screen and are sent automatically when the connection comes back. Don't close the tab until it says Synced again; the browser warns you if you try.
+
+Teammates' changes appear on their own. The screen never refreshes while you are typing, have a window open, or have an unsaved JR note.
+
+### When the app was just updated
+
+If a button says "The app was just updated and this browser is still using part of the old version", press **Load the new version** when asked (or refresh the page). It only takes a moment.
+
+### Clicking a Ninja's name
+
+Almost everywhere a Ninja's name appears (schedule, lists, rewards, belt-ups, prints, leads marked Enrolled) it is a link. Click it to open that Ninja's page. See **The Ninja page (profile)**.
+
+### Drop-down menus: More and Print
+
+Buttons used less often, and buttons that delete a lot at once, live in the **More ▾** and **Print ▾** menus on each page. Anything that deletes or replaces data asks you to confirm first.
+
+## Ninjas page
+
+### Ninjas page overview
+
+The **Ninjas** page lists everyone enrolled now. The search box finds Ninjas by name, parent, day, time, or by typing "AI" or "JR". Three views sit above the roster:
+
+- **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays.
+- **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags or delete them.
+- **JR Ninjas** — cards for every JR Ninja with their skills and notes.
+
+The count next to the views shows how many Ninjas are on the roster.
+
+### Adding a Ninja
+
+1. Press **+ Add a Ninja**.
+2. Type the **Name** and pick their **Belt**.
+3. Fill in the **Parent / guardian** name, email and phone (the MyStudio customer).
+4. Under **Sessions** add one row per hour they come: pick the **Day** and **Time Slot**, and tick **AI?** for an Artificial Intelligence class or **JR?** for a JR (ScratchJr) class. Press **+ Add another session** for more rows.
+5. Press **Save**.
+
+A Ninja who comes in on no set day gets a class with the day **Drop-in (any day)**; the time is optional.
+
+### Editing or removing a Ninja
+
+Click the Ninja's name and press **Edit (name, parent, classes, belt)**, or use the ✎ button next to them in the List view. Change what you need and press **Save**. Renaming a Ninja renames them on every page.
+
+To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**.
+
+### Changing a Ninja's belt
+
+In the Edit window, pick the new belt. When you raise a belt, **Record as a belt-up on the Belt-ups list** is ticked: the belt-up is added to the Belt-ups list and their rewards appear on Rewards owed. Untick it only to fix a mistake (no belt-up, no rewards).
+
+A Ninja's belt also moves up by itself when a higher belt-up is recorded on the Belt-ups list. It never moves down by itself.
+
+### Fill in belts
+
+When some Ninjas have no belt yet (MyStudio's class export has no belts), a yellow banner says so. Press **Fill in belts**, pick each Ninja's current belt and press **Save belts**. Each is saved as a starting belt (no rewards). Leave a Ninja on "-" to skip them for now.
+
+### Which Ninja is this? (belt names)
+
+If a name on the Belt-ups list fits more than one Ninja, a banner asks you to **Choose**. Pick who each belt belongs to and press **Save**, or **Later** to decide another time. Your answer is remembered.
+
+### Importing from MyStudio
+
+1. In MyStudio go to **Class schedule → Export → next 14 days** and save the file.
+2. On the Ninjas page press **Import from MyStudio** and pick that file.
+3. A review window opens. Nothing changes until you press the button at the bottom. It lists:
+   - **New Ninjas** in the file, with their parent and the lead they came from. Tick the ones to add.
+   - **Looks like someone already here** — a name in the file that looks like a Ninja on the roster under a shorter name. Pick **Same Ninja** so future imports recognise them by their parent, or add them as a different child.
+   - **Changes for Ninjas already here** — new or missing classes, AI or JR marks, new parent details, a belt from the file, or a different spelling of the name (**Rename to**). Tick what to change. A missing class is only pre-ticked when the file covers that weekday.
+   - **Not in this file** — Ninjas on the roster who are not in the file. Tick one to remove their classes; their history is kept. Drop-in classes are never removed by an import.
+4. Press **Add Selected** (the button text changes to match what is ticked).
+
+Children are matched by name, or by parent email or phone plus first name, so "Daniel K" here and "DANIEL KINOSHI" in the file are the same child once his parent is saved. Older spreadsheet files (Name / Day / Time Slot, or the weekly Session Schedule) also work.
+
+### Belts from a MyStudio file
+
+Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …) is compared with each Ninja's belt. A higher belt is offered as a belt-up (it adds rewards); a first belt is saved as a starting belt; a lower belt is shown unticked so you can check it first. Only belts listed in Settings count.
+
+### Paste many Ninjas at once
+
+**More ▾ → Paste many Ninjas at once**. Paste one Ninja per line: Name, Day, Time Slot, AI (yes/no), JR (yes/no), separated by tabs or "|". Day, AI and JR are optional. Press **Add Entries**.
+
+### Delete the whole roster
+
+**More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm.
+
+### Printing totem tags and belt lists
+
+- **Print ▾ → Totem tags** — prints tags for the Ninjas you ticked in the List view, or everyone shown.
+- **Print Tags** at the top of a day on the Schedule — tags for everyone that day.
+- **Print ▾ → Belt list (names and belts)** — a sheet of names and belts for the ticked Ninjas, or everyone shown.
+
+Totem tags show the first name and last initial only. After the PDF downloads, a window lists which belt each tag goes on, in the same order as the sheet (left to right, then down). Press **Print belt list** there to print that list too.
+
+### JR Ninjas view
+
+Press **JR Ninjas** above the roster. Cards are sorted most urgent first, in three groups:
+
+- **Needs work** — at least one skill is marked Needs work (most first).
+- **Needs a note** — no note yet, or none in the last 21 days.
+- **On track** — everyone else.
+
+The chips at the top count each group; click one to show only that group. Each card shows the Ninja's belt, classes, what Needs work and what they're Working on, how many skills they've **Got**, and the latest note.
+
+### JR notes
+
+To add a note, press **+ Add note** on a JR card (or **JR notes** on the Ninja's page), write what they worked on and press **Save note**. Notes show the author (your email by default). Use ✎ to edit a note and ✖ to delete it. Older notes are behind a button under the latest one.
+
+### JR skills checklist
+
+Open **Skills checklist** on a JR card. Each skill shows **Needs work**, **Working on** or **Got it**:
+
+- When nobody has set a skill, the app suggests a status from the notes (the newest note that mentions it decides).
+- Pick a status from the drop-down to set it yourself; what a sensei picks always wins.
+- Pick the **From notes** choice at the top of the drop-down to go back to the suggestion.
+
+The list of skills, and the words the app looks for in notes, are edited in **Settings → JR skills checklist**.
+
+## The Ninja page (profile)
+
+### What the Ninja page shows
+
+Click any Ninja's name to open their page. It shows:
+
+- **Parent / family** — parent name, email and phone (tap to email or call), brothers and sisters, and the lead they came from.
+- **Classes** — every class, with AI and JR badges.
+- **Belt history** — every belt-up, newest first.
+- **Rewards owed** — Ninja Bucks, 3D prints, certificates (and how many are printed) and new belts still to hand out.
+- **Rewards given** — the latest rewards handed out.
+- **3D prints** — their prints in the queue (with their place in line), printed ones to hand out, and recent ones handed out.
+- **JR skills** and **JR notes** — for JR Ninjas.
+
+A Ninja with no classes is shown as "not enrolled in any class right now"; their history is kept.
+
+### Buttons on the Ninja page
+
+- **Edit (name, parent, classes, belt)**
+- **Record a belt-up** — opens the belt-up form with their name and current belt filled in.
+- **Give rewards** — only when they are owed something.
+- **Add a 3D print**
+- **Print totem tag**
+- **JR notes** — for JR Ninjas, or anyone with notes.
+- On a queued print, **✔ Printed**; on a printed one, **✓ Given**.
+
+Press **Close** (or click outside the window) to go back.
+
+## Belts & Rewards page
+
+### How rewards are worked out
+
+Each belt level a Ninja moves up earns: **5 Ninja Bucks**, **1 3D print**, **1 certificate** and **1 new belt** to hand out. Moving up two levels at once earns twice as much.
+
+What is owed = what was earned from belt-ups − what was given (never below zero). The belt order comes from **Settings → Belt Colors**, so keep that list lowest to highest.
+
+A belt-up with no old belt is a **starting belt**: it sets the Ninja's belt but earns no rewards.
+
+### Rewards owed
+
+**Belts & Rewards → Rewards owed** lists everyone who still has rewards coming: their belt progression, Ninja Bucks, 3D prints, certificates (with how many are already printed) and new belts. The totals at the top add up everything owed.
+
+- Pick a day in the **Every day** drop-down to see only the Ninjas who come in that day, with their class times. Drop-in is its own choice.
+- Press 🎁 on a row (or **Give Rewards** at the top) to hand rewards out.
+- Press 🎓 on a row to print that Ninja's certificates.
+
+When everyone is caught up the list says "Everyone is all caught up".
+
+### Giving rewards
+
+1. Press 🎁 on a row, **Give Rewards** at the top, or **Give rewards** on a Ninja's page.
+2. Check the **Ninja Name(s)** — exact names, separated by commas for several Ninjas at once.
+3. Enter how many **Ninja Bucks**, **3D Prints**, **Certificates handed out** and **New Belts** you are giving. The hint above each box shows what is owed.
+4. Press **Record Rewards**. They appear under Rewards given and come off Rewards owed.
+
+### Printing certificates
+
+- **Print ▾ → All certificates owed** on Rewards owed — one PDF with every certificate still to print.
+- 🎓 on a row of Rewards owed — that Ninja's certificates.
+- 🎓 on a row of Belt-ups — the certificates for that belt-up; tick which belts to print and press **Print**.
+
+Printing a certificate does **not** count as handing it out. It stays owed and appears under **Printed certificates to hand out** until someone hands it over.
+
+### Printed certificates to hand out
+
+This box on Rewards owed lists certificates that were printed but not handed out yet.
+
+- Press **✓ Given** once the Ninja has it.
+- Lost or thrown out? Press **✖** to take it off the list so it can be printed again.
+- **Clear all** takes every certificate shown off the list (for example, a batch that was thrown out). Certificates already handed out are never touched.
+
+### Belt-ups
+
+**Belts & Rewards → Belt-ups** is the log of every belt-up, newest first. Search by name, belt or date.
+
+- **+ Record a Belt-up** — pick the Ninja, the old belt and the new belt. The Ninja moves up to the new belt and their rewards appear on Rewards owed. Leave the old belt blank to record a starting belt (no rewards).
+- ✎ edits an entry, ✖ removes it (the rewards it earned are no longer owed), 🎓 prints its certificates.
+- Tick rows and press **Delete Selected** to remove several.
+- **More ▾ → Print Totem Tags**, **Import belts from a CSV file**, **Paste many belt-ups at once** (Name, Old Belt, New Belt per line, separated by tabs or "|"), and **Delete ALL belt-ups…**.
+
+You can also import a MyStudio list of names and ranks here; see **Belts from a MyStudio file**.
+
+### Rewards given
+
+**Belts & Rewards → Rewards given** lists every reward handed out and every certificate printed, newest first. A "Certificate Printed" row means printed, not handed out yet.
+
+Press ✖ on a row to undo it: the reward becomes owed again. **More ▾ → Remove ALL certificate records…** wipes every certificate record (printed and given); use it only to start certificates over.
+
+Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number stay in the list but count towards nothing.
+
+### 3D print queue
+
+**Belts & Rewards → 3D print queue** keeps the prints promised to Ninjas, first come, first printed (oldest promised date at the top). The one at the top is marked **Up next**. Three lists:
+
+- **Queue** — waiting to be printed.
+- **To hand out** — printed, waiting to be given to the Ninja.
+- **Handed out** — done.
+
+### Adding a 3D print
+
+1. Press **+ Add a print** (or **Add a 3D print** on a Ninja's page).
+2. Start typing the **Ninja**'s name and pick them. The hint shows how many prints they are owed.
+3. Describe **What to print**.
+4. Paste a **Link to the model** (Tinkercad, Thingiverse, Google Drive…) and/or attach the **Model file** (.stl, .3mf, .obj…, up to 2 MB; use a link for bigger files).
+5. Check the **Promised on** date and press **Add to queue**.
+
+### Printing and handing out a 3D print
+
+- **✔ Printed** — pick the date and press **Mark printed**. It moves to **To hand out**. This does not change the prints owed.
+- **✓ Given** — once the Ninja has it. If they are owed a print, a "3D Print" is recorded under Rewards given; the confirm window tells you.
+- Mistake? **↩ Back to queue** (on To hand out) or **↩ Not given yet** (on Handed out) undoes it.
+- ✎ edits a print; ⬇ downloads its model file; ✖ deletes it.
+
+## Leads page
+
+### Leads page overview
+
+The **Leads** page holds families who asked about Code Ninjas and their GBS (Game Building Session). It has four tabs, each with a count; New inquiries and Messages turn red when something is waiting. The search box (name, phone, email, comments) works on every tab.
+
+- **Upcoming GBS** — always opens first.
+- **New inquiries** — leads that came in from CRM emails and still need checking.
+- **Messages** — text messages from families.
+- **Past & other leads** — every other lead, as a table.
+
+A green **Enrolled** badge means that child is now a Ninja; click it to open their page.
+
+### Upcoming GBS
+
+Leads whose GBS date is today or later show as cards, grouped by day (Today, Tomorrow, In N days) and soonest first. Each card shows the time, the child, age and GBS type, the parent with tap-to-call and email links, coding experience and comments. Warnings show when the time, a phone/email, or the staff member is missing. Press ✎ on a card to edit the lead, or tick cards to print totem tags or delete them.
+
+### Adding a lead
+
+Press **+ Add a Lead** and fill in: Ninja Name, Parent Name, Phone Number, Email, Age, GBS Type, Staff Name, Coding Experience, GBS Date, GBS Time, Post GBS Follow-up, GBS Completed and Comments. Press **Add Entry**. If another lead has the same phone or email, you are asked whether to add it anyway (**Possible Duplicate**).
+
+The choices in the GBS Type, Coding Experience, Follow-up and GBS Completed drop-downs come from **Settings**.
+
+### New inquiries
+
+Leads added automatically from CRM inquiry emails land here, newest first. Each row shows when it came in, who, the contact details, and what is **Missing** (or **✓ All details in**).
+
+- **Email ▾** shows the original email.
+- **✎ Edit** fills in the missing details.
+- **✓ Mark complete** moves it to Past & other leads (you are warned if details are still missing).
+
+Bulk tools at the top of the list:
+
+- **Select all**, then **✓ Mark selected complete** or **Delete selected**.
+- **Open all emails** / **Close all emails**.
+- **Clear list ▾** — **✓ Mark all complete**, **Delete inquiries with no details** (no child, parent, phone or email other than our own), or **Delete all inquiries…**.
+
+Our own centre phone number and codeninjas.com emails are never taken as the family's contact details.
+
+### Tour emails
+
+LineLeader's "Daily Tour Email" and the CRM's "Tour Reminder" email don't create new inquiries: they fill in the GBS date and time on the family's existing lead (or add a lead if there is none).
+
+### Messages
+
+**Messages** lists text messages from families (from the CRM's "new inbound text" emails). Each card (**💬 New text**) shows who sent it, the message and, when found, the matching lead: click **Lead #…** to open that lead. **Original email** shows the email it came in.
+
+- **Reply in CRM** opens the conversation in the CRM.
+- **✓ Done** takes it off the list once it is dealt with; **✓ Mark all done** clears the whole list.
+
+### Past & other leads
+
+**Past & other leads** is the full table of leads whose GBS is past or has no date. Click a column to read it; press ✎ to edit a lead and ✖ to remove it. Tick rows and press **Delete Selected** to remove several.
+
+**Show Duplicates** shows only leads that share a phone number or email (marked **Duplicate**), so you can merge or delete them. Press **Show All Leads** to go back.
+
+### Importing and pasting leads
+
+- **More ▾ → Import leads from a CSV file** — pick a CSV; a banner reports what was added and lists rows that were skipped as possible duplicates or could not be added.
+- **More ▾ → Paste many leads at once** — paste one lead per line in the order shown in the window, separated by tabs or "|", and press **Add Entries**.
+- **More ▾ → Print Totem Tags** — tags for the ticked leads.
+- **More ▾ → Delete ALL leads…** — removes every lead; you must confirm.
+
+### Setting up inquiry emails (for the admin)
+
+Turning CRM emails into leads is set up once by the admin: an Outlook rule forwards the emails to Postmark, which passes them to a Supabase function. The step-by-step setup is in the file INQUIRY_EMAILS.md in the project.
+
+## Drive folders page
+
+### Using Drive folders
+
+The **Drive folders** page lists the shared Google Drive folders staff use (gold belt submissions, sensei games and so on). Everyone signed in sees the same list. Press **Open ↗** to open a folder in a new tab.
+
+### Adding or editing a folder
+
+1. In Google Drive, right-click the folder → **Share** → **Copy link**. Make sure staff have access to it in Drive.
+2. On the Drive folders page fill in the **Name**, paste the **Google Drive link** and, optionally, **What it's for**.
+3. Press **Add folder**.
+
+**Quick add** buttons fill in common names (Gold belt submissions, Sensei game submissions, Ninja project showcase, Staff training). Press ✎ on a folder to edit it and ✖ to remove it from the list (the folder in Drive is not touched). Only Google Drive, Docs, Forms, Photos and Sites links over https are accepted.
+
+## Settings page
+
+### Lists used in the forms
+
+**Settings** holds the lists behind the drop-downs, one value per line:
+
+- **GBS Types**, **Coding Experience Options**, **Post GBS Follow-up Options**, **GBS Completed Options** — the Leads form.
+- **Belt Colors (lowest to highest)** — order matters: it is how rewards are counted. Only belts on this list are recognised in imports.
+- **JR skills checklist** — one skill per line: `Area: Skill | words to look for in notes`. A word ending in `*` also matches longer words; a word starting with `-` means "not when that word is there".
+
+Press **Save Settings**. Changes apply to the whole team.
+
+### Your account
+
+Below the lists, under **Settings**:
+
+- **You** — who is signed in, **Change my password...** and **Sign out**.
+- **Sync** — when the data was last synced, and **Sync now**.
+- **Auto sign-out** — how long before an unused device signs out.
+- **Moving data** — **Download a copy of all data (.db)...** saves a snapshot of everything. The file is NOT encrypted: store it carefully and delete it when done. **Replace ALL team data with an old ninja_system.db...** replaces everyone's data with an old file (type REPLACE to confirm); download a copy first.
+
+### Adding or removing team members (for the admin)
+
+Team members are managed in Supabase → Authentication → Users: invite someone by email to add them, or delete their user to remove them. There are no read-only roles; everyone signed in can see and change everything.
+
+## Help page
+
+### Searching this guide
+
+Press **Help** in the top bar. Type in the search box to find topics: every topic containing all the words you typed is shown, with the words highlighted. Clear the box (or press Esc) to see the whole guide again. Click a heading in the contents list to jump to it.
+
+### Downloading the guide as a PDF
+
+On the Help page press **Download PDF**. The PDF is made from the same guide you see in the app, so it always matches the current version. A copy is also kept in the project as help/Ninja-Program-Guide.pdf.
+
+## Troubleshooting
+
+### The top bar says NOT SAVED - offline?
+
+The connection to the shared database dropped. Keep the tab open: changes are kept and retried. Check the internet connection, then press **Sync now** under Settings. Hover over the pill to see the exact error.
+
+### I can't find a Ninja
+
+Check the search box on the Ninjas page is empty. A Ninja with no classes is not on the roster, but their page still opens from the Belt-ups list, Rewards given or a lead. If they came back, add them again with the same name (or import from MyStudio): their history is reconnected.
+
+### A name shows twice, or on the wrong Ninja
+
+Rows are linked to Ninjas by exact name (case and spacing ignored), or by parent email/phone plus first name. Rename the Ninja (Edit) so the spellings match, or answer the **Which Ninja is this?** banner.
+
+### The rewards owed look wrong
+
+Check the Belt-ups list for that Ninja (wrong old or new belt, or a duplicate entry), and **Settings → Belt Colors** is lowest to highest. Rewards given can be undone with ✖ on Rewards given.
+
+### Sign-in says the database needs an upgrade
+
+The website was updated before the shared database. The admin must paste all of supabase/schema.sql into Supabase → SQL Editor and press Run (safe to run again).

@@ -14,6 +14,7 @@ Plain JavaScript modules, no build step: edit a file, commit, refresh. Run `npm 
 - `tests/` — `test_routes.mjs` (API behaviour vs recorded output of the original Python app), `test_sync.mjs` (two people, conflicts, offline), `test_ninjas.mjs` (Ninja/family links, MyStudio import), `mock_supabase.mjs`, `e2e/` (browser, optional)
 
 ## Recipes
+**Keep the user guide current (every change people can see):** the guide is `help/guide.md`. The app's **Help** page shows and searches it (`js/help/help_page.js`), its **Download PDF** button builds the PDF from it on the spot (`js/help/guide_pdf.js`), and `help/Ninja-Program-Guide.pdf` is the saved copy. After adding, renaming or changing a page, tab, button or how something works: edit `help/guide.md` (`## Chapter`, `### Topic`, paragraphs, `- ` bullets, `1. ` steps, `> ` tips, `**bold**`), then run `npm run guide:pdf`. `npm test` (`tests/test_help_guide.mjs`) fails if a page / tab / view / menu / main button in `index.html` isn't mentioned in the guide, or if the saved PDF is older than the guide. Words people might search for instead (kid → Ninja, remove → delete) are in `SYNONYMS` in `js/help/guide_doc.js`.
 **Add a field to a table** (needs changes in 3 places, keep them identical):
 1. `js/core/db.js`: add the column to `SCHEMA` **and** a function in `MIGRATIONS` (`ALTER TABLE ... ADD COLUMN ...`) — the local copy is rebuilt on every sign-in, so SCHEMA is what matters, but keep both.
 2. Supabase SQL Editor: `alter table public.leads add column source text;` (same name and type family).
