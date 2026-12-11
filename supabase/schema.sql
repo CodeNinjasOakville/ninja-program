@@ -83,6 +83,16 @@ create table if not exists public.print_queue (
   created_at text default to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS'),
   updated_at timestamptz not null default now(), deleted boolean not null default false
 );
+-- Added later (printed 3D prints wait to be handed out until given_date is set). Prints already
+-- printed before this change count as handed out, so only the first run fills it in.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'print_queue' and column_name = 'given_date') then
+    alter table public.print_queue add column given_date text;
+    update public.print_queue set given_date = printed_date where printed_date is not null and printed_date <> '';
+  end if;
+end $$;
 
 -- Added later: text messages from families, from the CRM's "new inbound text" emails
 -- (supabase/functions/lead-inquiry). status is 'new' until someone presses Done ('' after that).

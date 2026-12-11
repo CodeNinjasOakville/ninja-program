@@ -18,6 +18,11 @@ export function printedOrder(a, b) {
   return String(b.printed_date || "").localeCompare(String(a.printed_date || "")) || b.id - a.id;
 }
 
+/** Handed out list order: most recently handed out first. */
+export function givenOrder(a, b) {
+  return String(b.given_date || "").localeCompare(String(a.given_date || "")) || b.id - a.id;
+}
+
 /** "2026-11-14" -> same; anything that isn't a real calendar date -> null. */
 export function cleanDate(value) {
   const text = String(value || "").trim();

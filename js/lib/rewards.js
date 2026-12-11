@@ -157,6 +157,23 @@ export function getPrintedCertificates(conn) {
   return waiting;
 }
 
+/**
+ * Takes certificates off the "printed, to hand out" list, so they count as not printed again
+ * (lost or thrown out: print them fresh). items = [{name, belt}], or null for every one waiting.
+ * Only "Certificate Printed" receipts are removed; certificates already given are left alone.
+ * Returns how many certificates (name + belt) were taken off the list.
+ */
+export function unprintCertificates(conn, items) {
+  const waiting = getPrintedCertificates(conn);
+  const wanted = items ? new Set(items.map((i) => certKey(i.name, i.belt))) : null;
+  const keys = new Set(waiting.map((c) => certKey(c.name, c.belt)).filter((k) => !wanted || wanted.has(k)));
+  if (!keys.size) return 0;
+  const ids = conn.all("SELECT id, name, details FROM receipts WHERE reward_type = ?", [CERT_PRINTED])
+    .filter((r) => keys.has(certKey(r.name, certBelt(r.details)))).map((r) => r.id);
+  conn.transaction(() => ids.forEach((id) => conn.run("DELETE FROM receipts WHERE id = ?", [id])));
+  return keys.size;
+}
+
 export function getSummary(conn) {
   const earned = buildEarned(conn);
   const given = getGivenTotals(conn);

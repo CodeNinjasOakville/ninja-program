@@ -1,10 +1,11 @@
 // The 3D print queue (Belts & Rewards -> 3D prints, and each Ninja's profile).
 // One row per print promised to a Ninja: what it is, where the model is (link and/or a small file
 // kept in the row, like every other shared sheet), the date it was promised, and the date it was
-// printed (blank while it is waiting). Rules are in js/lib/print_queue.js.
+// printed (blank while it is waiting) and the date it was handed out. Rules are in js/lib/print_queue.js.
+// Three lists: the queue (not printed), "to hand out" (printed, not given yet) and "handed out".
 //
-// The queue does NOT change "3D prints owed" on Rewards owed by itself. Marking a print as printed
-// only records it as given when staff tick that box (record_given), which adds a normal
+// The queue does NOT change "3D prints owed" on Rewards owed by itself. Marking a print as handed
+// out only records it as given when record_given is sent (staff confirm it), which adds a normal
 // "3D Print" row to Rewards given (and can be undone there like any other).
 
 import { conn } from "../core/db.js";
@@ -14,11 +15,11 @@ import { nameKey } from "../lib/belt_match.js";
 import { ninjasNamed } from "../lib/ninjas.js";
 import { getSummary } from "../lib/rewards.js";
 import {
-  MAX_FILE_BYTES, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, printedOrder, queueOrder, sizeText,
+  MAX_FILE_BYTES, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, givenOrder, printedOrder, queueOrder, sizeText,
 } from "../lib/print_queue.js";
 
 // Everything but the file itself (which can be large): lists never load it.
-const LIST_COLUMNS = "id, name, ninja_uid, description, model_link, file_name, file_type, file_size, promised_date, printed_date, created_at";
+const LIST_COLUMNS = "id, name, ninja_uid, description, model_link, file_name, file_type, file_size, promised_date, printed_date, given_date, created_at";
 
 /** 3D prints still owed on Rewards owed, by Ninja name (case/spacing ignored). */
 function printsOwedByName() {
@@ -27,29 +28,34 @@ function printsOwedByName() {
   return owed;
 }
 
-/** Every print, each with has_file, its place in the queue (1 = up next) and, if queued, days waited. */
+/**
+ * Every print, each with has_file, its place in the queue (1 = up next) and, if queued, days waited.
+ * {queued: [printing order], to_give: [printed, not handed out; oldest printed first], given: [newest first]}
+ */
 export function listPrints() {
   const rows = conn.all(`SELECT ${LIST_COLUMNS}, (file_data IS NOT NULL AND file_data <> '') AS has_file FROM print_queue`);
   const today = todayISO();
   const queued = rows.filter((r) => !r.printed_date).sort(queueOrder);
-  const printed = rows.filter((r) => r.printed_date).sort(printedOrder);
+  const toGive = rows.filter((r) => r.printed_date && !r.given_date).sort((a, b) => printedOrder(b, a));
+  const given = rows.filter((r) => r.printed_date && r.given_date).sort(givenOrder);
   const owed = printsOwedByName();
   queued.forEach((r, i) => {
     r.position = i + 1;
     r.waiting_days = daysBetween(r.promised_date, today);
   });
+  toGive.forEach((r) => { r.waiting_days = daysBetween(r.printed_date, today); });
   for (const r of rows) {
     r.has_file = !!r.has_file;
     r.prints_owed = (owed.get(nameKey(r.name)) || { prints: 0 }).prints;
   }
-  return { queued, printed };
+  return { queued, to_give: toGive, given };
 }
 
 /** One Ninja's prints (for the profile): queued ones keep their place in the whole queue. */
 export function printsForNinja(ninja) {
   const mine = (r) => r.ninja_uid === ninja.uid || (!r.ninja_uid && nameKey(r.name) === nameKey(ninja.name));
-  const { queued, printed } = listPrints();
-  return { queued: queued.filter(mine), printed: printed.filter(mine) };
+  const { queued, to_give: toGive, given } = listPrints();
+  return { queued: queued.filter(mine), to_give: toGive.filter(mine), given: given.filter(mine) };
 }
 
 /** Checks and tidies what was typed. Returns the columns to save (file only when one was sent). */
@@ -89,7 +95,7 @@ const getPrint = (id) => {
   return row;
 };
 
-// {queued: [in printing order], printed: [newest first]}
+// {queued: [in printing order], to_give: [printed, oldest first], given: [newest first]}
 route("GET", "/api/prints", () => listPrints());
 
 // Names to pick from when adding a print: every Ninja, with the 3D prints they are owed and have queued.
@@ -139,38 +145,60 @@ route("PUT", "/api/prints/:id", ({ params, body }) => {
     if (!printed) throw new ApiError("The printed date isn't a real date.");
     entry.printed_date = printed;
   }
+  if (existing.given_date && body.given_date !== undefined) {
+    const given = cleanDate(body.given_date);
+    if (!given) throw new ApiError("The handed out date isn't a real date.");
+    entry.given_date = given;
+  }
   const cols = Object.keys(entry);
   conn.run(`UPDATE print_queue SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => entry[c]), params.id]);
   return { ok: true };
 });
 
-// Body: {printed_date (default today), record_given: true to also add 1 x 3D Print to Rewards given}
+// Body: {printed_date (default today)}. It moves to "to hand out"; Rewards owed is not changed.
 route("POST", "/api/prints/:id/printed", ({ params, body }) => {
   const print = getPrint(params.id);
   if (print.printed_date) throw new ApiError(`That print was already marked printed on ${print.printed_date}.`);
   const printed = cleanDate(body.printed_date || todayISO());
   if (!printed) throw new ApiError("The printed date isn't a real date.");
+  conn.run("UPDATE print_queue SET printed_date = ?, given_date = NULL WHERE id = ?", [printed, params.id]);
+  return { ok: true };
+});
+
+// Back into the queue (marked printed by mistake). Anything recorded under Rewards given stays there.
+route("POST", "/api/prints/:id/unprinted", ({ params }) => {
+  getPrint(params.id);
+  conn.run("UPDATE print_queue SET printed_date = NULL, given_date = NULL WHERE id = ?", [params.id]);
+  return { ok: true };
+});
+
+// Handed out. Body: {given_date (default today), record_given: true to also add 1 x 3D Print to Rewards given}
+route("POST", "/api/prints/:id/given", ({ params, body }) => {
+  const print = getPrint(params.id);
+  if (!print.printed_date) throw new ApiError("That print hasn't been marked printed yet.");
+  if (print.given_date) throw new ApiError(`That print was already handed out on ${print.given_date}.`);
+  const given = cleanDate(body.given_date || todayISO());
+  if (!given) throw new ApiError("The handed out date isn't a real date.");
   let recorded = false;
   conn.transaction(() => {
-    conn.run("UPDATE print_queue SET printed_date = ? WHERE id = ?", [printed, params.id]);
+    conn.run("UPDATE print_queue SET given_date = ? WHERE id = ?", [given, params.id]);
     if (body.record_given) {
       const owed = printsOwedByName().get(nameKey(print.name));
       if (!owed || owed.prints < 1) {
-        throw new ApiError(`${print.name} has no 3D prints owed on Rewards owed, so it can't be recorded as given. ` +
-          "Untick that box to just mark it printed.");
+        throw new ApiError(`${print.name} has no 3D prints owed on Rewards owed, so it can't be recorded as given.`);
       }
       conn.run("INSERT INTO receipts (date, name, reward_type, amount, details, entry_type) VALUES (?, ?, ?, ?, ?, ?)",
-        [printed, owed.name, "3D Print", 1, ("Print queue: " + (print.description || print.file_name || "3D print")).slice(0, 200), "Reward Given"]);
+        [given, owed.name, "3D Print", 1, ("Print queue: " + (print.description || print.file_name || "3D print")).slice(0, 200), "Reward Given"]);
       recorded = true;
     }
   });
   return { ok: true, recorded_given: recorded };
 });
 
-// Back into the queue (marked printed by mistake). Anything recorded under Rewards given stays there.
-route("POST", "/api/prints/:id/unprinted", ({ params }) => {
+// Back to "to hand out" (marked handed out by mistake). Anything recorded under Rewards given stays there.
+route("POST", "/api/prints/:id/ungiven", ({ params }) => {
   getPrint(params.id);
-  conn.run("UPDATE print_queue SET printed_date = NULL WHERE id = ?", [params.id]);
+  conn.run("UPDATE print_queue SET given_date = NULL WHERE id = ?", [params.id]);
   return { ok: true };
 });
 

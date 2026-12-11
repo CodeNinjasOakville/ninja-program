@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS jr_skills (
 
 -- The 3D print queue: one row per print promised to a Ninja (see js/api/prints.js). The model is
 -- a link and/or a small file kept right here (file_data = base64), shared like every other sheet.
--- printed_date is blank while it waits; the queue is oldest promised_date first.
+-- printed_date is blank while it waits; the queue is oldest promised_date first. A printed one
+-- waits to be handed out until given_date is set.
 CREATE TABLE IF NOT EXISTS print_queue (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -139,6 +140,7 @@ CREATE TABLE IF NOT EXISTS print_queue (
     file_data TEXT,
     promised_date TEXT NOT NULL,
     printed_date TEXT,
+    given_date TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -211,6 +213,11 @@ export const MIGRATIONS = [
     if (!cols.includes("inquiry_status")) conn.run("ALTER TABLE leads ADD COLUMN inquiry_status TEXT DEFAULT ''");
     if (!cols.includes("inquiry_email")) conn.run("ALTER TABLE leads ADD COLUMN inquiry_email TEXT");
     if (!cols.includes("inquiry_message_id")) conn.run("ALTER TABLE leads ADD COLUMN inquiry_message_id TEXT");
+  },
+  // 3D prints: printed ones wait to be handed out until given_date is set.
+  (conn) => {
+    const cols = conn.all("PRAGMA table_info(print_queue)").map((c) => c.name);
+    if (!cols.includes("given_date")) conn.run("ALTER TABLE print_queue ADD COLUMN given_date TEXT");
   },
 ];
 

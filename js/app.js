@@ -471,7 +471,8 @@ async function openNinjaProfile({ uid, name }) {
   if (ninja.given.length > 8) given.push(el("div", { class: "muted", text: `and ${ninja.given.length - 8} more (Belts & Rewards → Rewards given)` }));
   body.appendChild(profileCard("Rewards given", given));
 
-  // 3D prints: the ones waiting (with their place in the whole queue), then the last few printed.
+  // 3D prints: the ones waiting (with their place in the whole queue), printed ones to hand out,
+  // then the last few handed out.
   const prints = [];
   ninja.prints.queued.forEach((p) => {
     const line = el("div", { class: "profile-print" + (p.position === 1 ? " print-next" : "") }, [
@@ -484,8 +485,17 @@ async function openNinjaProfile({ uid, name }) {
     line.appendChild(done);
     prints.push(line);
   });
-  ninja.prints.printed.slice(0, 3).forEach((p) => prints.push(el("div", { class: "profile-line muted",
-    text: `Printed ${p.printed_date}  ${printTitle(p)}` })));
+  ninja.prints.to_give.forEach((p) => {
+    const give = el("button", { class: "btn-primary btn-small", type: "button", text: "✓ Given" });
+    give.addEventListener("click", () => givePrint(p, "profileError"));
+    prints.push(el("div", { class: "profile-print" }, [
+      el("div", {}, [el("b", { text: "Printed, to hand out" }), document.createTextNode(`  ${printTitle(p)}`)]),
+      el("div", { class: "muted", text: `printed ${p.printed_date}` }),
+      give,
+    ]));
+  });
+  ninja.prints.given.slice(0, 3).forEach((p) => prints.push(el("div", { class: "profile-line muted",
+    text: `Handed out ${p.given_date}  ${printTitle(p)}` })));
   body.appendChild(profileCard("3D prints", prints, "No 3D prints queued. Use \"Add a 3D print\" when they pick one."));
 
   if (ninja.notes.length || ninja.classes.some((c) => c.is_jr)) {
@@ -3342,11 +3352,13 @@ function renderRewardRows(allRows, nothingText) {
 }
 
 // Certificates printed but not handed out yet (only that day's Ninjas when a day is picked).
+let certReadyShown = []; // the printed certificates in the list right now (Clear all removes these)
 function renderPrintedCertificates(printed, day) {
   const box = document.getElementById("certReady");
   const list = document.getElementById("certReadyList");
   const names = day ? new Set(day.rows.map((r) => personKey(r.name))) : null;
   const shown = names ? printed.filter((c) => names.has(personKey(c.name))) : printed;
+  certReadyShown = shown;
   box.style.display = shown.length ? "" : "none";
   document.getElementById("certReadyCount").textContent = String(shown.length);
   list.innerHTML = "";
@@ -3363,12 +3375,43 @@ function renderPrintedCertificates(printed, day) {
         btn.disabled = false;
       }
     });
+    const remove = el("button", { class: "btn-icon", type: "button", title: `Not printed after all (lost or thrown out): take the ${c.belt} certificate for ${c.name} off this list`, text: "✖" });
+    remove.addEventListener("click", async () => {
+      const ok = await confirmDialog("Remove printed certificate",
+        `Take ${c.name}'s ${c.belt} Belt certificate off the printed list? It goes back to "to print", so it can be printed fresh.`);
+      if (!ok) return;
+      try {
+        await api("/api/certificates/unprinted", { method: "POST", body: JSON.stringify({ items: [{ name: c.name, belt: c.belt }] }) });
+        showBanner("rewardsBanner", `${c.name}'s ${c.belt} Belt certificate is back on the to-print list.`, "success");
+        loadRewards();
+      } catch (error) {
+        showBanner("rewardsBanner", error.message, "error");
+      }
+    });
     list.appendChild(el("div", { class: "cert-ready-item" }, [
       el("div", {}, [ninjaLink(c.name), el("div", { class: "muted", text: `${c.belt} Belt · printed ${c.date}` })]),
-      btn,
+      el("div", { class: "cert-ready-actions" }, [btn, remove]),
     ]));
   });
 }
+
+// Start fresh: every printed certificate shown (that day's, when a day is picked) goes back to "to print".
+document.getElementById("certReadyClearBtn").addEventListener("click", async () => {
+  const items = certReadyShown.map((c) => ({ name: c.name, belt: c.belt }));
+  if (!items.length) return;
+  const day = document.getElementById("rewardsDay").value;
+  const ok = await confirmDialog("Clear printed certificates",
+    `Take all ${items.length} certificate${items.length === 1 ? "" : "s"} off the printed list${day ? ` (${day}'s Ninjas)` : ""}? ` +
+    "They go back to \"to print\" so they can be printed fresh. Certificates already given are not changed.");
+  if (!ok) return;
+  try {
+    const result = await api("/api/certificates/unprinted", { method: "POST", body: JSON.stringify({ items }) });
+    showBanner("rewardsBanner", `${result.removed} certificate${result.removed === 1 ? " is" : "s are"} back on the to-print list.`, "success");
+    loadRewards();
+  } catch (error) {
+    showBanner("rewardsBanner", error.message, "error");
+  }
+});
 
 document.getElementById("refreshRewardsBtn").addEventListener("click", loadRewards);
 document.getElementById("rewardsSearch").addEventListener("input", () => loadRewards());
@@ -3532,7 +3575,7 @@ document.getElementById("historySearch").addEventListener("input", () => loadHis
 // 3D PRINT QUEUE (Belts & Rewards -> 3D print queue; rules in js/api/prints.js)
 // ================================================================
 
-let printsView = "queued";   // "queued" | "printed"
+let printsView = "queued";   // "queued" | "to_give" | "given"
 let editingPrint = null;     // the print in the add/edit window (null = adding)
 let printedFor = null;       // the print in the "mark as printed" window
 const PRINT_FILE_LIMIT = 2 * 1024 * 1024; // same as MAX_FILE_BYTES in js/lib/print_queue.js
@@ -3588,23 +3631,26 @@ async function loadPrints() {
     showBanner("printsBanner", error.message, "error");
     return;
   }
-  const queued = printsView === "queued";
-  document.getElementById("printsQueuedBtn").classList.toggle("active", queued);
-  document.getElementById("printsPrintedBtn").classList.toggle("active", !queued);
-  document.getElementById("printsQueuedBtn").textContent = `Queue (${data.queued.length})`;
-  document.getElementById("printsPrintedBtn").textContent = `Printed (${data.printed.length})`;
-  document.getElementById("printsDateHead").textContent = queued ? "Promised" : "Printed";
+  const queued = printsView === "queued", toGive = printsView === "to_give";
+  const tabs = { printsQueuedBtn: ["queued", "Queue"], printsToGiveBtn: ["to_give", "To hand out"], printsGivenBtn: ["given", "Handed out"] };
+  for (const [id, [view, label]] of Object.entries(tabs)) {
+    const btn = document.getElementById(id);
+    btn.classList.toggle("active", printsView === view);
+    btn.textContent = `${label} (${data[view].length})`;
+  }
+  document.getElementById("printsDateHead").textContent = queued ? "Promised" : toGive ? "Printed" : "Handed out";
 
-  const all = queued ? data.queued : data.printed;
+  const all = data[printsView];
   const search = document.getElementById("printsSearch").value;
-  const rows = all.filter((p) => matchesSearch([p.name, p.description, p.file_name, p.model_link, p.promised_date, p.printed_date], search));
+  const rows = all.filter((p) => matchesSearch([p.name, p.description, p.file_name, p.model_link, p.promised_date, p.printed_date, p.given_date], search));
   document.getElementById("printsCountLabel").textContent = queued && data.queued.length
     ? `Up next: ${data.queued[0].name} (${printTitle(data.queued[0])})` : "";
 
   const empty = document.getElementById("printsEmpty");
   empty.style.display = rows.length ? "none" : "block";
   empty.textContent = all.length ? "No prints match this search."
-    : queued ? "No prints waiting. Press \"+ Add a print\" when a Ninja picks one." : "Nothing has been printed yet.";
+    : queued ? "No prints waiting. Press \"+ Add a print\" when a Ninja picks one."
+    : toGive ? "Nothing printed is waiting to be handed out." : "Nothing has been handed out yet.";
 
   const tbody = document.querySelector("#printsTable tbody");
   tbody.innerHTML = "";
@@ -3616,8 +3662,9 @@ async function loadPrints() {
     tr.appendChild(who);
     tr.appendChild(el("td", { class: "print-desc", text: p.description || "" }));
     tr.appendChild(el("td", {}, [printModelCell(p, "printsBanner")]));
-    const when = el("td", { text: queued ? p.promised_date : p.printed_date });
-    if (queued && p.waiting_days) when.appendChild(el("div", { class: "muted", text: `waiting ${p.waiting_days} day${p.waiting_days === 1 ? "" : "s"}` }));
+    const when = el("td", { text: queued ? p.promised_date : toGive ? p.printed_date : p.given_date });
+    if (!queued && !toGive) when.appendChild(el("div", { class: "muted", text: `printed ${p.printed_date}` }));
+    if (p.waiting_days) when.appendChild(el("div", { class: "muted", text: `waiting ${p.waiting_days} day${p.waiting_days === 1 ? "" : "s"}` }));
     if (!queued) when.appendChild(el("div", { class: "muted", text: `promised ${p.promised_date}` }));
     tr.appendChild(when);
 
@@ -3626,11 +3673,21 @@ async function loadPrints() {
       const done = el("button", { class: p.position === 1 ? "btn-primary" : "btn-secondary", type: "button", text: "✔ Printed" });
       done.addEventListener("click", () => openPrintedModal(p));
       actions.appendChild(done);
-    } else {
+    } else if (toGive) {
+      const give = el("button", { class: "btn-primary", type: "button", title: `Mark as handed out to ${p.name}`, text: "✓ Given" });
+      give.addEventListener("click", () => givePrint(p, "printsBanner"));
       const back = el("button", { class: "btn-secondary", type: "button", title: "Put it back in the queue (marked printed by mistake)", text: "↩ Back to queue" });
       back.addEventListener("click", async () => {
         await api(`/api/prints/${p.id}/unprinted`, { method: "POST" });
-        showBanner("printsBanner", `${printTitle(p)} for ${p.name} is back in the queue. ` +
+        showBanner("printsBanner", `${printTitle(p)} for ${p.name} is back in the queue.`, "success");
+        loadPrints();
+      });
+      actions.append(give, back);
+    } else {
+      const back = el("button", { class: "btn-secondary", type: "button", title: "Not handed out after all: put it back under To hand out", text: "↩ Not given yet" });
+      back.addEventListener("click", async () => {
+        await api(`/api/prints/${p.id}/ungiven`, { method: "POST" });
+        showBanner("printsBanner", `${printTitle(p)} for ${p.name} is back under To hand out. ` +
           "Anything already recorded under Rewards given stays there (undo it there if needed).", "success");
         loadPrints();
       });
@@ -3656,7 +3713,27 @@ function setPrintsView(view) {
   loadPrints();
 }
 document.getElementById("printsQueuedBtn").addEventListener("click", () => setPrintsView("queued"));
-document.getElementById("printsPrintedBtn").addEventListener("click", () => setPrintsView("printed"));
+document.getElementById("printsToGiveBtn").addEventListener("click", () => setPrintsView("to_give"));
+document.getElementById("printsGivenBtn").addEventListener("click", () => setPrintsView("given"));
+
+// Handed out: asks first, and says whether it also counts as a 3D print given on Rewards owed.
+async function givePrint(print, bannerId) {
+  const owed = print.prints_owed > 0;
+  const ok = await confirmDialog("Handed out", `Mark ${printTitle(print)} as handed out to ${print.name}? ` + (owed
+    ? `This also adds 1 × 3D Print to Rewards given (${print.name} has ${print.prints_owed} owed, this makes it ${print.prints_owed - 1}).`
+    : `${print.name} has no 3D prints owed on Rewards owed, so nothing is added to Rewards given.`));
+  if (!ok) return;
+  try {
+    const result = await api(`/api/prints/${print.id}/given`, { method: "POST", body: JSON.stringify({ record_given: owed }) });
+    showBanner(bannerId, `Handed out: ${printTitle(print)} for ${print.name}.` +
+      (result.recorded_given ? " 1 × 3D Print recorded under Rewards given." : ""), "success");
+  } catch (error) {
+    showBanner(bannerId, error.message, "error");
+    return;
+  }
+  if (rewardsPart === "prints") loadPrints();
+  if (profileNinja && document.getElementById("ninjaProfileOverlay").classList.contains("open")) openNinjaProfile({ uid: profileNinja.uid });
+}
 document.getElementById("printsSearch").addEventListener("input", () => loadPrints());
 document.getElementById("addPrintBtn").addEventListener("click", () => openPrintModal(null));
 
@@ -3684,6 +3761,8 @@ async function openPrintModal(print, ninjaName) {
   document.getElementById("pf_promised").value = print ? print.promised_date : todayInput();
   document.getElementById("pf_printed_field").style.display = print && print.printed_date ? "" : "none";
   document.getElementById("pf_printed").value = print && print.printed_date ? print.printed_date : "";
+  document.getElementById("pf_given_field").style.display = print && print.given_date ? "" : "none";
+  document.getElementById("pf_given").value = print && print.given_date ? print.given_date : "";
 
   const current = document.getElementById("pf_current_file");
   current.innerHTML = "";
@@ -3729,6 +3808,7 @@ document.getElementById("printModalSubmit").addEventListener("click", async () =
     promised_date: document.getElementById("pf_promised").value,
   };
   if (editingPrint && editingPrint.printed_date) body.printed_date = document.getElementById("pf_printed").value;
+  if (editingPrint && editingPrint.given_date) body.given_date = document.getElementById("pf_given").value;
   const remove = document.getElementById("pf_remove_file");
   if (remove && remove.checked) body.remove_file = true;
   const file = document.getElementById("pf_file").files[0];
@@ -3759,11 +3839,6 @@ function openPrintedModal(print) {
   document.getElementById("printedIntro").textContent = `${printTitle(print)} for ${print.name} (promised ${print.promised_date}).` +
     (print.position > 1 ? ` It is #${print.position} in the queue; marking it printed is fine, the others keep their order.` : "");
   document.getElementById("pd_date").value = todayInput();
-  const box = document.getElementById("pd_given");
-  box.checked = false;
-  document.getElementById("pd_given_field").style.display = print.prints_owed > 0 ? "" : "none";
-  document.getElementById("pd_given_label").textContent = `Also record it as handed out: adds 1 × 3D Print to Rewards given ` +
-    `(${print.name} has ${print.prints_owed} owed, this makes it ${print.prints_owed - 1})`;
   document.getElementById("printedSubmit").disabled = false;
   document.getElementById("printedModalOverlay").classList.add("open");
 }
@@ -3776,13 +3851,11 @@ document.getElementById("printedSubmit").addEventListener("click", async () => {
   const btn = document.getElementById("printedSubmit");
   btn.disabled = true;
   try {
-    const result = await api(`/api/prints/${printedFor.id}/printed`, { method: "POST", body: JSON.stringify({
+    await api(`/api/prints/${printedFor.id}/printed`, { method: "POST", body: JSON.stringify({
       printed_date: document.getElementById("pd_date").value,
-      record_given: document.getElementById("pd_given").checked,
     }) });
     document.getElementById("printedModalOverlay").classList.remove("open");
-    showBanner("printsBanner", `Marked printed: ${printTitle(printedFor)} for ${printedFor.name}.` +
-      (result.recorded_given ? " 1 × 3D Print recorded under Rewards given." : ""), "success");
+    showBanner("printsBanner", `Marked printed: ${printTitle(printedFor)} for ${printedFor.name}. It's now under To hand out.`, "success");
     if (rewardsPart === "prints") loadPrints();
     if (profileNinja && document.getElementById("ninjaProfileOverlay").classList.contains("open")) openNinjaProfile({ uid: profileNinja.uid });
   } catch (error) {

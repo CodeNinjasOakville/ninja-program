@@ -80,28 +80,42 @@ check("editing without a date keeps the promised date",
 check("removing the only thing to print is refused",
   /what to print/.test(await fails(call("PUT", `/api/prints/${c.id}`, { model_link: "" }))));
 
-// Printing the top one: it leaves the queue, the next is up, and Rewards owed is untouched.
-const done = await call("POST", `/api/prints/${a.id}/printed`, { printed_date: "2026-11-10" });
+// Printing the top one: it leaves the queue for "to hand out", the next is up, and Rewards owed is untouched.
+await call("POST", `/api/prints/${a.id}/printed`, { printed_date: "2026-11-10" });
 list = await call("GET", "/api/prints");
 check("printed leaves the queue and the next one is up", list.queued[0].id === b.id && list.queued[0].position === 1, list.queued);
-check("printed list keeps the printed date", list.printed.length === 1 && list.printed[0].printed_date === "2026-11-10");
-check("just marking printed does not change prints owed", !done.recorded_given && (await printsOwed("Mia Lee")) === 2);
+check("printed waits under 'to hand out' with its printed date",
+  list.to_give.length === 1 && list.to_give[0].printed_date === "2026-11-10" && list.given.length === 0, list);
+check("just marking printed does not change prints owed", (await printsOwed("Mia Lee")) === 2);
 check("can't be printed twice", /already marked printed/.test(await fails(call("POST", `/api/prints/${a.id}/printed`, {}))));
+check("can't be handed out before it is printed", /hasn't been marked printed/.test(await fails(call("POST", `/api/prints/${c.id}/given`, {}))));
 
-// Ticking "record as given" adds one 3D Print to Rewards given.
-const given = await call("POST", `/api/prints/${b.id}/printed`, { record_given: true });
+// Handing it out (without recording) moves it to "handed out"; undo puts it back.
+const quiet = await call("POST", `/api/prints/${a.id}/given`, { given_date: "2026-11-12" });
+list = await call("GET", "/api/prints");
+check("handed out moves to the handed out list", list.to_give.length === 0 && list.given.length === 1 && list.given[0].given_date === "2026-11-12", list);
+check("handing out without record_given leaves prints owed alone", !quiet.recorded_given && (await printsOwed("Mia Lee")) === 2);
+check("can't be handed out twice", /already handed out/.test(await fails(call("POST", `/api/prints/${a.id}/given`, {}))));
+await call("POST", `/api/prints/${a.id}/ungiven`);
+list = await call("GET", "/api/prints");
+check("not given yet puts it back under 'to hand out'", list.to_give.length === 1 && list.to_give[0].id === a.id && list.given.length === 0);
+
+// Handing out with record_given adds one 3D Print to Rewards given.
+await call("POST", `/api/prints/${b.id}/printed`, {});
+const given = await call("POST", `/api/prints/${b.id}/given`, { record_given: true });
 check("record_given takes one print off what is owed", given.recorded_given && (await printsOwed("Sam Park")) === 0);
 const receipt = conn.get("SELECT * FROM receipts WHERE reward_type = '3D Print' AND name = 'Sam Park'");
 check("it is an ordinary Rewards given row", receipt && receipt.amount === 1 && receipt.entry_type === "Reward Given" && /Rocket/.test(receipt.details), receipt);
 const sam2 = await call("POST", "/api/prints", { name: "Sam Park", description: "Another rocket", promised_date: "2026-11-03" });
+await call("POST", `/api/prints/${sam2.id}/printed`, {});
 check("record_given is refused when nothing is owed, and nothing changes",
-  /no 3D prints owed/.test(await fails(call("POST", `/api/prints/${sam2.id}/printed`, { record_given: true }))) &&
-  !conn.get("SELECT printed_date FROM print_queue WHERE id = ?", [sam2.id]).printed_date);
+  /no 3D prints owed/.test(await fails(call("POST", `/api/prints/${sam2.id}/given`, { record_given: true }))) &&
+  !conn.get("SELECT given_date FROM print_queue WHERE id = ?", [sam2.id]).given_date);
 
 // Undo and delete.
 await call("POST", `/api/prints/${a.id}/unprinted`);
 list = await call("GET", "/api/prints");
-check("unprinted goes back into the queue in date order", list.queued[0].id === a.id && !list.queued[0].printed_date);
+check("unprinted goes back into the queue in date order", list.queued[0].id === a.id && !list.queued[0].printed_date && list.to_give.every((p) => p.id !== a.id));
 await call("DELETE", `/api/prints/${sam2.id}`);
 check("delete removes it", !conn.get("SELECT id FROM print_queue WHERE id = ?", [sam2.id]));
 
@@ -110,7 +124,8 @@ const mia = await call("GET", "/api/ninjas/" + conn.get("SELECT uid FROM ninjas 
 check("profile lists the Ninja's queued prints in queue order with positions",
   same(mia.prints.queued.map((p) => [p.id, p.position]), [[a.id, 1], [c.id, 2]]), mia.prints);
 const sam = await call("GET", "/api/ninjas/" + conn.get("SELECT uid FROM ninjas WHERE name = 'Sam Park'").uid);
-check("profile lists printed ones too", sam.prints.queued.length === 0 && sam.prints.printed.length === 1 && sam.prints.printed[0].id === b.id);
+check("profile lists handed out ones too", sam.prints.queued.length === 0 && sam.prints.to_give.length === 0 &&
+  sam.prints.given.length === 1 && sam.prints.given[0].id === b.id, sam.prints);
 
 // Renaming the Ninja renames their prints.
 const uid = conn.get("SELECT uid FROM ninjas WHERE name = 'Mia Lee'").uid;

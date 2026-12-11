@@ -271,6 +271,7 @@ td.zero { color: #b8bdc8; }
   background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
 }
 .cert-ready-item .name-link { font-weight: 600; text-align: left; }
+.cert-ready-actions { display: flex; align-items: center; gap: 4px; }
 .btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
 
 /* ---------- Modals ---------- */

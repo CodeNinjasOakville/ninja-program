@@ -98,6 +98,17 @@ route("GET", "/api/certificates/outstanding", () => rewards.getOutstandingCertif
 // Printed but not handed out yet: [{id, name, belt, date}], oldest first.
 route("GET", "/api/certificates/printed", () => rewards.getPrintedCertificates(conn));
 
+// Body: {items: [{name, belt}]} | {all: true} - take these off "printed, to hand out" (lost or
+// thrown out), so they can be printed fresh. Certificates already given are not touched.
+route("POST", "/api/certificates/unprinted", ({ body }) => {
+  if (body.all) return { ok: true, removed: rewards.unprintCertificates(conn, null) };
+  const items = (body.items || [])
+    .map((i) => ({ name: String(i.name || "").trim(), belt: String(i.belt || "").trim() }))
+    .filter((i) => i.name && i.belt);
+  if (!items.length) throw new ApiError("No certificates were specified.");
+  return { ok: true, removed: rewards.unprintCertificates(conn, items) };
+});
+
 // Body: {items: [{name, belt}]} - these certificates were handed out.
 route("POST", "/api/certificates/given", ({ body }) => {
   const items = (body.items || [])

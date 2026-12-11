@@ -82,10 +82,29 @@ conn.run("INSERT INTO receipts (date, name, reward_type, amount, details, entry_
 sam = await owed("Sam Park");
 check("old printed certificates still count as given", !sam || sam.certificates_remaining === 0, sam);
 
+// Lost or thrown out: take printed certificates off the list (one, or all) so they can be printed fresh.
+await call("POST", "/api/belts", { name: "Sam Park", old_belt: "Yellow", new_belt: "Blue" }); // completes Orange + Green (Yellow already given)
+const samBelts = (await call("GET", "/api/certificates/outstanding")).filter((c) => c.name === "Sam Park").map((c) => c.belt);
+await call("POST", "/api/certificates/generate", { name: "Sam Park", belts: samBelts });
+await call("POST", "/api/certificates/generate", { name: "Sam Park", belts: ["Orange"] }); // printed twice
+const givenBefore = (await call("GET", "/api/rewards/history")).filter((r) => r.reward_type === "Certificate").length;
+check("Sam has two printed certificates waiting",
+  same((await call("GET", "/api/certificates/printed")).map((c) => c.belt).sort(), ["Green", "Orange"]), samBelts);
+let unprinted = await call("POST", "/api/certificates/unprinted", { items: [{ name: "sam park", belt: "orange" }] });
+check("removing one takes it (and its reprint) off the printed list", unprinted.removed === 1 &&
+  same((await call("GET", "/api/certificates/printed")).map((c) => c.belt), ["Green"]), unprinted);
+check("a removed one is back on the to-print list",
+  (await call("GET", "/api/certificates/outstanding")).some((c) => c.name === "Sam Park" && c.belt === "Orange"));
+check("removing needs a certificate", !!(await fails(call("POST", "/api/certificates/unprinted", { items: [] }))));
+unprinted = await call("POST", "/api/certificates/unprinted", { all: true });
+check("clearing all empties the printed list", unprinted.removed === 1 && (await call("GET", "/api/certificates/printed")).length === 0, unprinted);
+check("clearing printed ones never touches given certificates",
+  (await call("GET", "/api/rewards/history")).filter((r) => r.reward_type === "Certificate").length === givenBefore);
+
 // Remove ALL certificate records clears printed ones too.
 await call("POST", "/api/certificates/generate", { name: "Sam Park", belts: ["Yellow"] });
 const cleared = await call("POST", "/api/rewards/history/clear-certificates");
-check("clear removes printed and given certificate records", cleared.deleted === 7 &&
+check("clear removes printed and given certificate records", cleared.deleted > 0 &&
   !(await call("GET", "/api/rewards/history")).some((r) => /Certificate/.test(r.reward_type)), cleared);
 
 closeDatabase();

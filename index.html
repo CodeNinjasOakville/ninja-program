@@ -231,7 +231,10 @@
       <div class="cert-ready" id="certReady" style="display:none;">
         <div class="cert-ready-head">
           <h3>&#127891; Printed certificates to hand out <span class="cert-ready-count" id="certReadyCount"></span></h3>
-          <span class="muted">Printing doesn't count as given. Press <b>Given</b> once the Ninja has it.</span>
+          <span class="muted">Printing doesn't count as given. Press <b>Given</b> once the Ninja has it.
+            Lost one? <b>&#10006;</b> takes it off this list so it can be printed again.</span>
+          <div class="spacer"></div>
+          <button class="btn-secondary btn-small" type="button" id="certReadyClearBtn" title="Take every certificate shown here off the list (for example, the printed ones were thrown out) so they can be printed fresh">Clear all</button>
         </div>
         <div class="cert-ready-list" id="certReadyList"></div>
       </div>
@@ -283,7 +286,7 @@
     <section id="tab-prints" class="tab-panel">
       <p class="page-intro">Prints promised to Ninjas, <b>first come, first printed</b> (oldest promised date at the top).
         Keep a link to the model and/or the file itself with each one. Press <b>&#10004; Printed</b> when it's done
-        and the next one is up.</p>
+        and the next one is up; it then waits under <b>To hand out</b> until you press <b>&#10003; Given</b>.</p>
       <div class="panel-header">
         <input type="text" id="printsSearch" class="panel-search" placeholder="Search name, print, file&hellip;">
         <div class="spacer"></div>
@@ -291,7 +294,8 @@
       </div>
       <div class="view-toggle">
         <button class="toggle-btn active" id="printsQueuedBtn">Queue</button>
-        <button class="toggle-btn" id="printsPrintedBtn">Printed</button>
+        <button class="toggle-btn" id="printsToGiveBtn">To hand out</button>
+        <button class="toggle-btn" id="printsGivenBtn">Handed out</button>
         <span class="muted" id="printsCountLabel"></span>
       </div>
       <div class="banner" id="printsBanner"></div>
@@ -497,6 +501,10 @@
           <label for="pf_printed">Printed on</label>
           <input type="date" id="pf_printed">
         </div>
+        <div class="field" id="pf_given_field" style="display:none;">
+          <label for="pf_given">Handed out on</label>
+          <input type="date" id="pf_given">
+        </div>
       </div>
       <div class="modal-actions">
         <button class="btn-secondary" id="printModalCancel">Cancel</button>
@@ -515,9 +523,7 @@
         <label for="pd_date">Printed on</label>
         <input type="date" id="pd_date">
       </div>
-      <div class="checkbox-field" id="pd_given_field">
-        <label><input type="checkbox" id="pd_given"> <span id="pd_given_label"></span></label>
-      </div>
+      <p class="muted">It moves to <b>To hand out</b>. Press <b>&#10003; Given</b> there once the Ninja has it.</p>
       <div class="modal-actions">
         <button class="btn-secondary" id="printedCancel">Cancel</button>
         <button class="btn-primary" id="printedSubmit">Mark printed</button>
