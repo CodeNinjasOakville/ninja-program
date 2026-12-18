@@ -6,12 +6,14 @@
 //   api/*             the old Flask routes     app.js         the screens (original UI)
 //   sync/account_panel.js  the Account tab     sync/config.js  your Supabase address + key
 //   help/help_page.js      the Help page (user guide in help/guide.md)
+//   core/updater.js        loads a new version of the site in tabs left open
 //   core/role.js           admin or regular account     sync/admin_panel.js  the Admin page
 
 import { setStorageScope, prefs } from "./core/storage.js";
 import { loadEngine } from "./core/engine.js";
 import { openEmptyForSync } from "./core/db.js";
 import { startAutoLock } from "./core/autolock.js";
+import { startUpdater, takeKept } from "./core/updater.js";
 import { handleRequest, onDataChanged } from "./api/index.js";
 import { SupabaseClient, switchableStore } from "./sync/supabase.js";
 import { Sync } from "./sync/sync.js";
@@ -44,7 +46,15 @@ function takeLinkTokens() {
   return { access_token: q.get("access_token"), refresh_token: q.get("refresh_token"), expires_in: q.get("expires_in"), invite: q.get("type") === "invite" };
 }
 
+// Reloading now would lose one of these: a window that is open, a JR note not saved yet, or the
+// "choose a password" screen (its link works only once).
+const unsentNote = () => [...document.querySelectorAll("[data-draft]")].some((t) => t.value.trim());
+const halfDone = () => unsentNote() || !!document.querySelector(".modal-overlay.open, #newPw");
+
 async function main() {
+  const updater = startUpdater({ halfDone });
+  if (await updater.first) return;   // opened from old saved files: already reloading with the new ones
+  let kept = takeKept();
   if (!window.isSecureContext || !window.crypto || typeof WebAssembly !== "object") {
     return showMessage("This browser can't run the app securely. Open it over https:// in an up-to-date Chrome, Edge, Firefox or Safari.");
   }
@@ -62,14 +72,14 @@ async function main() {
   else if (link) { await showChoosePassword(client, link, { invite: link.invite }); }
 
   for (;;) {
-    if (!client.signedIn) await showLogin(client, store, { notice });
+    if (!client.signedIn) { kept = {}; await showLogin(client, store, { notice }); }
     notice = "";
     showMessage("Loading the team's data...");
     openEmptyForSync();
     const sync = new Sync(client, { intervalMs: Math.max(1000, Number(prefs.get("pollMs", 15000)) || 15000) });
     try {
       await sync.start();
-      return begin(client, sync, store);
+      return begin(client, sync, store, updater, kept);
     } catch (error) {
       sync.stop();
       if (error.code === "NO_SESSION" || error.status === 401) { notice = "Please sign in again."; continue; }
@@ -82,7 +92,7 @@ async function main() {
   }
 }
 
-async function begin(client, sync, store) {
+async function begin(client, sync, store, updater, kept) {
   onDataChanged(() => sync.request());
   window.ninjaApi = (method, path, body, file) => handleRequest(method, path, body, file);
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
@@ -148,8 +158,7 @@ async function begin(client, sync, store) {
   let waiting = false;
   function busy() {
     const a = document.activeElement;
-    const unsentNote = [...document.querySelectorAll("[data-draft]")].some((t) => t.value.trim());
-    return unsentNote || !!document.querySelector(".modal-overlay.open") ||
+    return unsentNote() || !!document.querySelector(".modal-overlay.open") ||
       (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest("#app"));
   }
   function refreshWhenIdle() {
@@ -169,7 +178,19 @@ async function begin(client, sync, store) {
     refreshWhenIdle();
   });
   initHelpPage();
-  startAutoLock(signOut);
+  startAutoLock(signOut, { lastActive: kept.lastActivity });
+
+  // Back to the page that was open before an automatic update.
+  const tab = kept.page && document.querySelector(`.tab-btn[data-group="${kept.page}"]`);
+  if (tab && tab.offsetParent) tab.click();
+  updater.guard({
+    unsent: () => leaving || sync.hasUnsentChanges(),
+    keep() {
+      leaving = true;   // everything is sent, so no "leave this page?" question
+      const open = document.querySelector(".tab-btn.active");
+      return { page: open ? open.dataset.group : "" };
+    },
+  });
 }
 
 main().catch((error) => showMessage("Something went wrong while starting: " + (error && error.message ? error.message : error)));

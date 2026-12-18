@@ -79,6 +79,10 @@ Teammates' changes appear on their own. The screen never refreshes while you are
 
 ### When the app was just updated
 
+You can leave the app open for as long as you like: it checks for a new version every few minutes and loads it by itself, then brings you back to the page you were on. You stay signed in (unless **Auto sign-out** was due anyway).
+
+It waits until nobody has clicked or typed for 5 minutes, so it won't refresh while you are working. If you left a window open or something typed in or ticked, it waits up to 4 hours, then updates anyway and that unfinished entry is cleared. It never updates while a change is still waiting to be saved.
+
 If a button says "The app was just updated and this browser is still using part of the old version", press **Load the new version** when asked (or refresh the page). It only takes a moment.
 
 ### Clicking a Ninja's name

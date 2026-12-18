@@ -93,6 +93,15 @@ export class Sync {
   /** True while there may be changes that the server doesn't have yet. */
   get unsynced() { return this.state === "syncing" || this.state === "error" || !!this._timer; }
 
+  /** True only if the local copy really differs from what the server last told us (slower than `unsynced`). */
+  hasUnsentChanges() {
+    if (this._timer) return true;
+    return Object.keys(SYNC_TABLES).some((table) => {
+      const { map } = this._snapshot(table), known = this.known[table];
+      return map.size !== known.size || [...map].some(([key, e]) => known.get(key) !== e.json);
+    });
+  }
+
   /** First load: fetch everything (throws if the server can't be reached). */
   async start() {
     await this._run(true);

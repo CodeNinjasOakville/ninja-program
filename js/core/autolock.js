@@ -24,8 +24,8 @@ export function setAutolockMinutes(minutes) {
 }
 
 /** Starts watching for inactivity. Returns a function that stops watching. */
-export function startAutoLock(lockFn, { now = () => Date.now() } = {}) {
-  let lastActivity = now();
+export function startAutoLock(lockFn, { now = () => Date.now(), lastActive } = {}) {
+  let lastActivity = lastActive || now();   // lastActive: carried over an automatic update, which isn't activity
   let fired = false;
 
   const bump = () => { lastActivity = now(); };

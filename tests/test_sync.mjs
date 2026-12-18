@@ -166,8 +166,10 @@ await api(A, "POST", "/api/leads", { ninja_name: "Made Offline" });
 await sync(A);
 check("going offline shows an error, not a crash", A.sync.state === "error" && /Can't reach/.test(A.sync.lastError.message), A.sync.lastError && A.sync.lastError.message);
 check("offline change still in the local copy", (as(A), !!conn.get("SELECT 1 x FROM leads WHERE ninja_name='Made Offline'")));
+check("an automatic update knows there is an unsent change", (as(A), A.sync.hasUnsentChanges()));
 mock.stats.failNext = 0;
 await sync(A);
+check("nothing is unsent once it is saved", (as(A), !A.sync.hasUnsentChanges()));
 check("after reconnecting the change is saved", A.sync.state === "synced" && mock.tables.leads.some((r) => r.ninja_name === "Made Offline"));
 
 // ---- a teammate's deletion + my edit of an already-deleted row doesn't resurrect forever
