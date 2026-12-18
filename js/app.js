@@ -361,6 +361,16 @@ document.addEventListener("click", (e) => {
   });
 });
 
+// Menus line up with the right edge of their button; on a small screen that can run off the left
+// side, so slide the open menu back into view. ("toggle" doesn't bubble, hence the capture.)
+document.addEventListener("toggle", (e) => {
+  const items = e.target.matches("details.menu[open]") && e.target.querySelector(".menu-items");
+  if (!items) return;
+  items.style.transform = "";
+  const overflow = 8 - items.getBoundingClientRect().left;
+  if (overflow > 0) items.style.transform = `translateX(${overflow}px)`;
+}, true);
+
 // ================================================================
 // NINJA PROFILE: everything every page knows about one Ninja, in one window
 // ================================================================
@@ -644,21 +654,22 @@ function renderActiveSchedule(rows, allRows) {
     const col = el("div", { class: "day-col" });
 
     const head = el("div", { class: "day-head" });
+    // Day name and count on the first line, the buttons on their own line so all of them always fit.
     head.appendChild(el("span", { class: "day-name", text: day }));
-    const headRight = el("span", { class: "day-head-right" });
+    head.appendChild(el("span", { class: "day-count", title: `${dayRows.length} on ${day}`, text: String(dayRows.length) }));
+    const dayActions = el("div", { class: "day-actions" });
     const dayTagBtn = el("button", { class: "day-tag-btn", title: `Print totem tags for ${day}`, text: "Print Tags" });
     dayTagBtn.addEventListener("click", () => {
       generateTotemTagsByName(uniqueNames(dayRows.map((r) => r.name)), "activeImportBanner");
     });
-    headRight.appendChild(dayTagBtn);
+    dayActions.appendChild(dayTagBtn);
     const dayEmailBtn = el("button", { class: "day-tag-btn", title: `Email the parents of everyone on ${day}`, text: "Email" });
     dayEmailBtn.addEventListener("click", () => openEmailParents("day:" + day));
-    headRight.appendChild(dayEmailBtn);
+    dayActions.appendChild(dayEmailBtn);
     const dayMissedBtn = el("button", { class: "day-tag-btn", title: `Text or email the parents of Ninjas who missed a ${day} class`, text: "Missed" });
     dayMissedBtn.addEventListener("click", () => openEmailParents("missed", day));
-    headRight.appendChild(dayMissedBtn);
-    headRight.appendChild(el("span", { class: "day-count", text: String(dayRows.length) }));
-    head.appendChild(headRight);
+    dayActions.appendChild(dayMissedBtn);
+    head.appendChild(dayActions);
     col.appendChild(head);
 
     const bySlot = {};

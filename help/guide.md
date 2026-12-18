@@ -82,7 +82,7 @@ Buttons used less often, and buttons that delete a lot at once, live in the **Mo
 
 The **Ninjas** page lists everyone enrolled now. The search box finds Ninjas by name, parent, day, time, or by typing "AI" or "JR". Three views sit above the roster:
 
-- **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays.
+- **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays. Under each day's name are its **Print Tags**, **Email** and **Missed** buttons, and next to each Ninja are ✎ (edit or move), ✖ (remove, admins only) and, for JR Ninjas, 📝 (notes). On a smaller screen, days that don't fit side by side continue on the next row.
 - **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags, email their parents or delete them.
 - **JR Ninjas** — cards for every JR Ninja with their skills and notes.
 
@@ -100,7 +100,7 @@ A Ninja who comes in on no set day gets a class with the day **Drop-in (any day)
 
 ### Editing or removing a Ninja
 
-Click the Ninja's name and press **Edit (name, parent, classes, belt)**, or use the ✎ button next to them in the List view. Change what you need and press **Save**. Renaming a Ninja renames them on every page.
+Click the Ninja's name and press **Edit (name, parent, classes, belt)**, or use the ✎ button next to them in the Schedule or List view. Change what you need and press **Save**. Renaming a Ninja renames them on every page.
 
 To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**. Taking Ninjas off the roster is for admins only; a regular account can still move a Ninja to other classes in the Edit window (a Ninja always keeps at least one class).
 
