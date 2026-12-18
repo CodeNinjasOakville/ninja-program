@@ -5,6 +5,7 @@ import { ApiError, nonBlankLines, pyStr, splitBulkLine, todayISO } from "../lib/
 import { readDicts } from "../lib/csv.js";
 import { sortLeadsByGbs } from "../lib/gbs_sort.js";
 import { emailKey, phoneKey } from "../lib/ninjas.js";
+import { requireAdmin } from "../core/role.js";
 
 export const LEAD_FIELDS = [
   "ninja_name", "parent_name", "phone_number", "email", "age",
@@ -194,17 +195,22 @@ route("POST", "/api/leads/inquiries/done", ({ body }) => {
 });
 
 route("POST", "/api/leads/inquiries/delete", ({ body }) => {
+  requireAdmin("delete leads");
   const ids = inquiryIds(body);
   conn.transaction(() => ids.forEach((id) => conn.run("DELETE FROM leads WHERE id = ?", [id])));
   return { ok: true, deletedCount: ids.length };
 });
 
 route("DELETE", "/api/leads/:id", ({ params }) => {
+  requireAdmin("delete leads");
   conn.run("DELETE FROM leads WHERE id = ?", [params.id]);
   return { ok: true };
 });
 
-route("POST", "/api/leads/bulk-delete", ({ body }) => bulkDelete("leads", body));
+route("POST", "/api/leads/bulk-delete", ({ body }) => {
+  requireAdmin("delete leads");
+  return bulkDelete("leads", body);
+});
 
 // ---- Text messages from families (CRM "new inbound text" emails, see supabase/functions/lead-inquiry)
 

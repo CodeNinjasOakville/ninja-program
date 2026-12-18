@@ -8,8 +8,13 @@
 //    changed by other people and fold them into the local copy.
 //  * If two people edit the SAME row at the same moment, the last one saved wins for that row.
 //    Different rows never conflict.
+//  * Each round also asks "am I an admin, am I locked?" (my_profile in supabase/schema.sql).
+//    A locked account stops syncing. A change the server refuses (e.g. a regular account deleting
+//    a lead, see guard_admin_only) is undone here: the server's version is put back and
+//    onRefused listeners are told why, so one refused change never blocks the others.
 
 import { conn, takeDirty, SYNC_TABLES, tableColumns, renameRowIds, seedDefaultSettings } from "../core/db.js";
+import { setProfile } from "../core/role.js";
 
 const OVERLAP_MS = 120000;   // re-ask for the last 2 minutes each time, in case a change committed late
 const PAGE = 1000;
@@ -19,8 +24,8 @@ const CHUNK = 400;
 // say exactly that instead of "not found".
 export function explainSchemaError(error) {
   const text = String((error && error.message) || "");
-  const missing = /could not find the table|relation .* does not exist|could not find the '.*' column/i.test(text) ||
-    (error && (error.code === "PGRST205" || error.code === "PGRST204" || error.code === "42P01" || error.code === "42703"));
+  const missing = /could not find the table|relation .* does not exist|could not find the '.*' column|could not find the function/i.test(text) ||
+    (error && (error.code === "PGRST205" || error.code === "PGRST204" || error.code === "PGRST202" || error.code === "42P01" || error.code === "42703" || error.code === "42883"));
   if (!missing) return error;
   const better = new Error(
     "The shared database needs a one-time upgrade for this version of the app. " +
@@ -32,6 +37,15 @@ export function explainSchemaError(error) {
 }
 
 const jsonOf = (cols, row) => JSON.stringify(cols.map((c) => (row[c] === undefined ? null : row[c])));
+
+/** The server said no to this change (row-level security or an admin-only rule), as opposed to a network problem. */
+export const isRefusal = (error) => !!error && (error.status === 403 || error.code === "42501");
+
+export function lockedError() {
+  const e = new Error("Your account has been locked by an admin, so it can't see or change the team's data. Ask an admin to unlock it.");
+  e.code = "LOCKED"; e.status = 403;
+  return e;
+}
 
 export class Sync {
   constructor(client, { intervalMs = 15000, debounceMs = 400, now = () => Date.now() } = {}) {
@@ -51,11 +65,19 @@ export class Sync {
     this._poll = null;
     this._listeners = [];
     this._remoteListeners = [];
+    this._refusedListeners = [];
+    this._lockedListeners = [];
+    this._refusals = [];        // messages from the server for changes it refused this round
+    this.profile = null;        // { email, role, locked } from the server
     this._stopped = false;
   }
 
   onStatus(fn) { this._listeners.push(fn); }
   onRemoteChange(fn) { this._remoteListeners.push(fn); }
+  /** fn(messages): changes the server refused this round (they have been undone here). */
+  onRefused(fn) { this._refusedListeners.push(fn); }
+  /** fn(): an admin locked this account; syncing has stopped. */
+  onLocked(fn) { this._lockedListeners.push(fn); }
   _set(state, error = null) {
     this.state = state;
     this.lastError = error;
@@ -98,16 +120,68 @@ export class Sync {
   async _run(initial) {
     if (this._stopped) return;
     this._set("syncing");
+    this._refusals = [];
     try {
+      await this._checkProfile();
       if (!initial) await this._push();
       await this._pull();
       await this._push();
       this._set("synced");
     } catch (error) {
       const why = explainSchemaError(error);
+      if (why.code === "LOCKED") { this.stop(); this._lockedListeners.forEach((fn) => fn(why)); }
       this._set("error", why);
       if (initial) throw why;
+    } finally {
+      if (this._refusals.length) {
+        const messages = [...new Set(this._refusals)];
+        this._refusals = [];
+        takeDirty();
+        this._refusedListeners.forEach((fn) => fn(messages));
+        this._remoteListeners.forEach((fn) => fn(messages.length));
+      }
     }
+  }
+
+  // ------------------------------------------------------------------ who am I
+  async _checkProfile() {
+    const p = await this.client.rest("rpc/my_profile", { method: "POST", body: {} });
+    this.profile = { email: (p && p.email) || this.client.email || "", role: p && p.role === "admin" ? "admin" : "staff", locked: !!(p && p.locked) };
+    setProfile(this.profile);
+    if (this.profile.locked) throw lockedError();
+  }
+
+  // ------------------------------------------------------------------ refused changes
+  // Sends `part` in one request; if the server refuses it, sends the rows one at a time so only the
+  // refused ones are undone (with undo(entry, error)).
+  async _send(part, sendFn, undo) {
+    try {
+      await sendFn(part);
+      return;
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      await this._checkProfile();        // throws if the account was just locked
+      if (part.length === 1) { await undo(part[0], error); return; }
+    }
+    for (const one of part) await this._send([one], sendFn, undo);
+  }
+
+  _refused(error) { this._refusals.push(String((error && error.message) || "The server refused a change.")); }
+
+  // Put the server's copy of one row back here (or remove it here if the server has none).
+  async _restoreFromServer(table, key, error) {
+    const { pk } = SYNC_TABLES[table];
+    const cols = tableColumns(table);
+    const found = await this.client.rest(`${table}?select=*&${pk}=eq.${encodeURIComponent(key)}`);
+    const r = Array.isArray(found) ? found[0] : null;
+    if (!r || r.deleted) {
+      conn.run(`DELETE FROM ${table} WHERE ${pk} = ?`, [key]);
+      this.known[table].delete(key);
+    } else {
+      conn.run(`INSERT OR REPLACE INTO ${table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, cols.map((c) => (r[c] === undefined ? null : r[c])));
+      this.known[table].set(key, jsonOf(cols, r));
+    }
+    this._refused(error);
   }
 
   // ------------------------------------------------------------------ local view
@@ -133,12 +207,13 @@ export class Sync {
     const known = this.known.settings;
     const changed = [...map.values()].filter((e) => known.get(e.row.key) !== e.json);
     for (let i = 0; i < changed.length; i += CHUNK) {
-      const part = changed.slice(i, i + CHUNK);
-      await this.client.rest("settings?on_conflict=key", {
-        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: part.map((e) => ({ key: e.row.key, value: e.row.value })),
-      });
-      part.forEach((e) => known.set(e.row.key, e.json));
+      await this._send(changed.slice(i, i + CHUNK), async (part) => {
+        await this.client.rest("settings?on_conflict=key", {
+          method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: part.map((e) => ({ key: e.row.key, value: e.row.value })),
+        });
+        part.forEach((e) => known.set(e.row.key, e.json));
+      }, (e, error) => this._restoreFromServer("settings", e.row.key, error));
     }
     void cols;
   }
@@ -151,19 +226,21 @@ export class Sync {
     const changed = [...map.values()].filter((e) => known.get(e.row.uid) !== e.json);
     const deletes = [...known.keys()].filter((uid) => !map.has(uid));
     for (let i = 0; i < changed.length; i += CHUNK) {
-      const part = changed.slice(i, i + CHUNK);
-      await this.client.rest(`${table}?on_conflict=uid`, {
-        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: part.map((e) => ({ ...e.row, deleted: false })),
-      });
-      part.forEach((e) => known.set(e.row.uid, e.json));
+      await this._send(changed.slice(i, i + CHUNK), async (part) => {
+        await this.client.rest(`${table}?on_conflict=uid`, {
+          method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: part.map((e) => ({ ...e.row, deleted: false })),
+        });
+        part.forEach((e) => known.set(e.row.uid, e.json));
+      }, (e, error) => this._restoreFromServer(table, e.row.uid, error));
     }
     for (let i = 0; i < deletes.length; i += CHUNK) {
-      const part = deletes.slice(i, i + CHUNK);
-      await this.client.rest(`${table}?uid=in.(${part.map(encodeURIComponent).join(",")})`, {
-        method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true },
-      });
-      part.forEach((uid) => known.delete(uid));
+      await this._send(deletes.slice(i, i + CHUNK), async (part) => {
+        await this.client.rest(`${table}?uid=in.(${part.map(encodeURIComponent).join(",")})`, {
+          method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true },
+        });
+        part.forEach((uid) => known.delete(uid));
+      }, (uid, error) => this._restoreFromServer(table, uid, error));
     }
   }
 
@@ -178,29 +255,37 @@ export class Sync {
     for (const id of known.keys()) if (!map.has(id)) deletes.push(id);
 
     for (let i = 0; i < inserts.length; i += CHUNK) {
-      const part = inserts.slice(i, i + CHUNK);
-      const sent = await this.client.rest(`${table}?select=id`, {
-        method: "POST", headers: { Prefer: "return=representation" },
-        body: part.map((e) => { const { id, ...rest } = e.row; return rest; }),
+      await this._send(inserts.slice(i, i + CHUNK), async (part) => {
+        const sent = await this.client.rest(`${table}?select=id`, {
+          method: "POST", headers: { Prefer: "return=representation" },
+          body: part.map((e) => { const { id, ...rest } = e.row; return rest; }),
+        });
+        if (!Array.isArray(sent) || sent.length !== part.length) throw new Error("The server's reply to a save didn't make sense.");
+        const pairs = part.map((e, n) => [e.row.id, sent[n].id]);
+        renameRowIds(table, pairs);
+        part.forEach((e, n) => {
+          const row = { ...e.row, id: sent[n].id };
+          known.set(sent[n].id, jsonOf(cols, row));
+        });
+        takeDirty();
+      }, async (e, error) => {
+        // A new row the server won't take: it only ever existed here, so it goes.
+        conn.run(`DELETE FROM ${table} WHERE id = ?`, [e.row.id]);
+        this._refused(error);
       });
-      if (!Array.isArray(sent) || sent.length !== part.length) throw new Error("The server's reply to a save didn't make sense.");
-      const pairs = part.map((e, n) => [e.row.id, sent[n].id]);
-      renameRowIds(table, pairs);
-      part.forEach((e, n) => {
-        const row = { ...e.row, id: sent[n].id };
-        known.set(sent[n].id, jsonOf(cols, row));
-      });
-      takeDirty();
     }
     for (const e of updates) {
-      const { id, ...rest } = e.row;
-      await this.client.rest(`${table}?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: rest });
-      known.set(id, e.json);
+      await this._send([e], async () => {
+        const { id, ...rest } = e.row;
+        await this.client.rest(`${table}?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: rest });
+        known.set(id, e.json);
+      }, (x, error) => this._restoreFromServer(table, x.row.id, error));
     }
     for (let i = 0; i < deletes.length; i += CHUNK) {
-      const part = deletes.slice(i, i + CHUNK);
-      await this.client.rest(`${table}?id=in.(${part.join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true } });
-      part.forEach((id) => known.delete(id));
+      await this._send(deletes.slice(i, i + CHUNK), async (part) => {
+        await this.client.rest(`${table}?id=in.(${part.join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true } });
+        part.forEach((id) => known.delete(id));
+      }, (id, error) => this._restoreFromServer(table, id, error));
     }
   }
 

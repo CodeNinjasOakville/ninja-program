@@ -16,6 +16,7 @@ import {
   ninjasNamed, phoneKey, renameNinja, setNinjaBelt, updateFamily,
 } from "../lib/ninjas.js";
 import { renameJrNotes } from "./jr.js";
+import { isAdmin, requireAdmin } from "../core/role.js";
 
 // Each row of active_ninjas is one weekly class. The child it belongs to is a row in ninjas
 // (name, belt, family) - see js/lib/ninjas.js. Rows are returned with the family's details.
@@ -585,6 +586,7 @@ route("POST", "/api/active-ninjas/import/confirm", ({ body }) => {
   const updates = body.updates || [];
   const missing = body.missing || [];
   if (!people.length && !updates.length && !missing.length) throw new ApiError("Nothing was selected.");
+  if (missing.length) requireAdmin("take Ninjas who aren't in the file off the roster (untick them, or ask an admin)");
 
   const onRoster = new Set(conn.all("SELECT name FROM active_ninjas").map((r) => nameKey(r.name)));
   const result = {
@@ -657,6 +659,9 @@ route("POST", "/api/active-ninjas/import/confirm", ({ body }) => {
       }
       if (change.belt && pyStr(change.belt.to).trim() && applyBelt(ninja, change.belt.to, result)) touched = true;
       if (touched) result.updatedNinjas += 1;
+      if (!isAdmin() && (change.remove || []).length && !conn.get("SELECT 1 AS x FROM active_ninjas WHERE ninja_uid = ?", [ninja.uid])) {
+        throw new ApiError(`Only an admin can take a Ninja off the roster: that would remove all of ${ninja.name}'s classes. Untick some, or ask an admin.`, 403);
+      }
     }
 
     for (const uid of missing) {
@@ -696,8 +701,12 @@ route("POST", "/api/active-ninjas/belt-matches", ({ body }) => {
 });
 
 route("DELETE", "/api/active-ninjas/:id", ({ params }) => {
+  requireAdmin("take Ninjas off the roster");
   conn.run("DELETE FROM active_ninjas WHERE id = ?", [params.id]);
   return { ok: true };
 });
 
-route("POST", "/api/active-ninjas/bulk-delete", ({ body }) => bulkDelete("active_ninjas", body));
+route("POST", "/api/active-ninjas/bulk-delete", ({ body }) => {
+  requireAdmin("take Ninjas off the roster");
+  return bulkDelete("active_ninjas", body);
+});

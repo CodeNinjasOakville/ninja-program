@@ -8,20 +8,37 @@ This guide explains every page and button in the Ninja Program. Inside the app, 
 
 The Ninja Program keeps everything about our Ninjas, their families, belts, rewards, 3D prints and leads in one place. The whole team shares the same data: a change you make shows up on a teammate's screen within about 15 seconds.
 
-The top bar has six pages:
+The top bar has six pages (seven for admins):
 
 - **Ninjas** — everyone enrolled now, their classes and the JR Ninjas view.
 - **Belts & Rewards** — Rewards owed, Belt-ups, Rewards given and the 3D print queue.
 - **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session).
 - **Drive folders** — the shared Google Drive folders staff use.
 - **Settings** — the lists used in the forms, plus your account (password, sync, auto sign-out).
+- **Admin** — admins only: team members, the activity log and the whole-database tools. See **Admin page**.
 - **Help** — this guide, with a search box.
+
+### Admin and regular accounts
+
+Every login is either an **admin** or a **regular account**. Regular accounts do all the everyday work: adding Ninjas and leads, moving Ninjas between classes, belt-ups, giving rewards, certificates, 3D prints, JR notes and skills, printing, emailing parents and marking inquiries and messages done.
+
+Only admins can:
+
+- take Ninjas off the roster (✖ Remove, **Delete Selected** and **Delete the WHOLE roster** on the Ninjas page, and removing Ninjas who are missing from a MyStudio file);
+- delete leads and inquiries (✖, **Delete Selected**, **Delete ALL leads**, and the delete buttons under New inquiries);
+- add, change or remove **Drive folders**;
+- change the **Settings** lists;
+- download or replace the whole database, see the activity log and manage the team (the **Admin** page).
+
+A regular account doesn't see those buttons; where it matters, a short note says "Only an admin can…". These rules are kept by the shared database itself, so they hold even if someone gets around the app. If a change is refused anyway, a **Not saved** window explains why and the change is undone on your screen. Ask an admin when something on the list needs doing. **Settings → Your account** shows which kind of account you have.
 
 ### Signing in
 
 1. Open the app's link in Chrome, Edge, Firefox or Safari.
 2. Enter your email and password and press **Sign in**.
 3. Tick **Keep me signed in on this device** only on your own computer or tablet. Left unticked, you are signed out when the browser tab is closed.
+
+If an admin has locked your account, signing in says so and you can't see the data until an admin unlocks it. If it happens while you are working, the app stops and shows the same message.
 
 Need an account? Ask the person who runs your Ninja Program to invite you. You will get an email with a link; open it, choose a password (at least 12 characters) and press **Save password and continue**.
 
@@ -85,7 +102,7 @@ A Ninja who comes in on no set day gets a class with the day **Drop-in (any day)
 
 Click the Ninja's name and press **Edit (name, parent, classes, belt)**, or use the ✎ button next to them in the List view. Change what you need and press **Save**. Renaming a Ninja renames them on every page.
 
-To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**.
+To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**. Taking Ninjas off the roster is for admins only; a regular account can still move a Ninja to other classes in the Edit window (a Ninja always keeps at least one class).
 
 ### Changing a Ninja's belt
 
@@ -124,7 +141,7 @@ Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …)
 
 ### Delete the whole roster
 
-**More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm.
+**More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm. Admins only (regular accounts see "Taking Ninjas off the roster: admins only" in the menu instead). An admin can bring back anything deleted by mistake from the activity log.
 
 ### Emailing parents
 
@@ -305,7 +322,7 @@ A green **Enrolled** badge means that child is now a Ninja; click it to open the
 
 ### Upcoming GBS
 
-Leads whose GBS date is today or later show as cards, grouped by day (Today, Tomorrow, In N days) and soonest first. Each card shows the time, the child, age and GBS type, the parent with tap-to-call and email links, coding experience and comments. Warnings show when the time, a phone/email, or the staff member is missing. Press ✎ on a card to edit the lead, or tick cards to print totem tags or delete them.
+Leads whose GBS date is today or later show as cards, grouped by day (Today, Tomorrow, In N days) and soonest first. Each card shows the time, the child, age and GBS type, the parent with tap-to-call and email links, coding experience and comments. Warnings show when the time, a phone/email, or the staff member is missing. Press ✎ on a card to edit the lead, or tick cards to print totem tags (or, for admins, delete them).
 
 ### Adding a lead
 
@@ -327,6 +344,8 @@ Bulk tools at the top of the list:
 - **Open all emails** / **Close all emails**.
 - **Clear list ▾** — **✓ Mark all complete**, **Delete inquiries with no details** (no child, parent, phone or email other than our own), or **Delete all inquiries…**.
 
+Deleting inquiries is for admins only; everyone can mark them complete.
+
 Our own centre phone number and codeninjas.com emails are never taken as the family's contact details.
 
 ### Tour emails
@@ -342,7 +361,7 @@ LineLeader's "Daily Tour Email" and the CRM's "Tour Reminder" email don't create
 
 ### Past & other leads
 
-**Past & other leads** is the full table of leads whose GBS is past or has no date. Click a column to read it; press ✎ to edit a lead and ✖ to remove it. Tick rows and press **Delete Selected** to remove several.
+**Past & other leads** is the full table of leads whose GBS is past or has no date. Click a column to read it; press ✎ to edit a lead and ✖ to remove it. Tick rows and press **Delete Selected** to remove several. Removing leads is for admins only.
 
 **Show Duplicates** shows only leads that share a phone number or email (marked **Duplicate**), so you can merge or delete them. Press **Show All Leads** to go back.
 
@@ -351,7 +370,7 @@ LineLeader's "Daily Tour Email" and the CRM's "Tour Reminder" email don't create
 - **More ▾ → Import leads from a CSV file** — pick a CSV; a banner reports what was added and lists rows that were skipped as possible duplicates or could not be added.
 - **More ▾ → Paste many leads at once** — paste one lead per line in the order shown in the window, separated by tabs or "|", and press **Add Entries**.
 - **More ▾ → Print Totem Tags** — tags for the ticked leads.
-- **More ▾ → Delete ALL leads…** — removes every lead; you must confirm.
+- **More ▾ → Delete ALL leads…** — removes every lead; you must confirm. Admins only.
 
 ### Setting up inquiry emails (for the admin)
 
@@ -361,9 +380,11 @@ Turning CRM emails into leads is set up once by the admin: an Outlook rule forwa
 
 ### Using Drive folders
 
-The **Drive folders** page lists the shared Google Drive folders staff use (gold belt submissions, sensei games and so on). Everyone signed in sees the same list. Press **Open ↗** to open a folder in a new tab.
+The **Drive folders** page lists the shared Google Drive folders staff use (gold belt submissions, sensei games and so on). Everyone signed in sees the same list. Press **Open ↗** to open a folder in a new tab. Only admins can add, change or remove folders; regular accounts just open them.
 
 ### Adding or editing a folder
+
+Admins only.
 
 1. In Google Drive, right-click the folder → **Share** → **Copy link**. Make sure staff have access to it in Drive.
 2. On the Drive folders page fill in the **Name**, paste the **Google Drive link** and, optionally, **What it's for**.
@@ -381,20 +402,53 @@ The **Drive folders** page lists the shared Google Drive folders staff use (gold
 - **Belt Colors (lowest to highest)** — order matters: it is how rewards are counted. Only belts on this list are recognised in imports.
 - **JR skills checklist** — one skill per line: `Area: Skill | words to look for in notes`. A word ending in `*` also matches longer words; a word starting with `-` means "not when that word is there".
 
-Press **Save Settings**. Changes apply to the whole team.
+Press **Save Settings**. Changes apply to the whole team. Only admins can change the lists; a regular account sees them greyed out with the note "Only an admin can change these lists".
 
 ### Your account
 
 Below the lists, under **Settings**:
 
-- **You** — who is signed in, **Change my password...** and **Sign out**.
+- **You** — who is signed in, whether you are an **Admin** or a **Regular account**, **Change my password...** and **Sign out**.
 - **Sync** — when the data was last synced, and **Sync now**.
 - **Auto sign-out** — how long before an unused device signs out.
-- **Moving data** — **Download a copy of all data (.db)...** saves a snapshot of everything. The file is NOT encrypted: store it carefully and delete it when done. **Replace ALL team data with an old ninja_system.db...** replaces everyone's data with an old file (type REPLACE to confirm); download a copy first.
+
+Downloading or replacing the whole database moved to the **Admin** page.
 
 ### Adding or removing team members (for the admin)
 
-Team members are managed in Supabase → Authentication → Users: invite someone by email to add them, or delete their user to remove them. There are no read-only roles; everyone signed in can see and change everything.
+New logins are made in Supabase → Authentication → Users: invite someone by email. They start as a regular account; make them an admin on the **Admin** page if needed. To stop someone right away, **Lock** them on the Admin page (it can be undone). To remove a login for good, delete the user in Supabase.
+
+The very first admin is made once in Supabase → SQL Editor, with your own login email: `update public.profiles set role = 'admin' where email = 'you@example.com';`
+
+## Admin page
+
+### Admin page overview
+
+The **Admin** button in the top bar only shows for admins. The page has three parts: **Team members**, the **Activity log** and **Whole database**. Everything on it is checked again by the shared database, so it does nothing for a regular account.
+
+### Team members: admins and locking
+
+**Team members** lists every login with **Admin** or **Regular**, **Locked** if it is locked, when they last signed in and when they last changed something.
+
+- **Make admin** / **Make regular** — changes what that person can do (see **Admin and regular accounts**). You are asked to confirm.
+- **Lock** — that person is stopped within a few seconds: they can't see or change anything until an admin presses **Unlock**. Their past work stays.
+
+You can't lock yourself or take away your own admin rights (so there is always at least one admin); ask another admin. Changes reach the other person's screen within a few seconds, without them signing in again.
+
+### Activity log
+
+The **Activity log** shows every add, change and delete on every page, newest first: **When**, **Who**, **What** (Added, Changed, Deleted, Restored), the **Sheet** (Roster, Leads, Belt-ups, Rewards given, Settings, Team members…), the **Record** (the Ninja, lead or setting) and **Details** (for a change, before → after). It is recorded by the shared database itself, so nobody can edit or remove it. Inquiry emails show as "Automatic (emails)".
+
+Pick a person, a sheet, a kind of change or a day to narrow it down; press **Refresh** for the latest and **Load older** for more.
+
+### Restoring something deleted
+
+In the Activity log, a **Deleted** line has a **↩ Restore** button. Press it to bring that row back for everyone (a lead, a class on the roster, a belt-up, a reward, a JR note, a 3D print…). It shows up on everyone's screen with the next sync, and the restore is logged too.
+
+### Whole database: download or replace
+
+- **Download a copy of all data (.db)...** saves a snapshot of everything. The file is NOT encrypted: store it carefully and delete it when done.
+- **Replace ALL team data with an old ninja_system.db...** replaces everyone's data with an old file (type REPLACE to confirm); download a copy first.
 
 ## Help page
 
@@ -423,6 +477,14 @@ Rows are linked to Ninjas by exact name (case and spacing ignored), or by parent
 ### The rewards owed look wrong
 
 Check the Belt-ups list for that Ninja (wrong old or new belt, or a duplicate entry), and **Settings → Belt Colors** is lowest to highest. Rewards given can be undone with ✖ on Rewards given.
+
+### It says "Only an admin can…" or "Not saved"
+
+That action is for admins only (see **Admin and regular accounts**). Nothing was changed; anything already on your screen was put back. Ask an admin to do it, or to make you an admin.
+
+### It says my account is locked
+
+An admin locked your account on the Admin page. Ask an admin to unlock it, then sign in again.
 
 ### Sign-in says the database needs an upgrade
 

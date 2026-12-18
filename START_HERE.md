@@ -64,11 +64,14 @@ In Supabase: **Authentication → Users → Add user → Create new user**.
 - Type their email and a first password (at least 12 characters). Tick **Auto Confirm User**. Click Create.
 - Do this for yourself first, then each teammate. Tell each person their email + password; they can change it themselves later (Account tab).
 - To remove someone later: same page, delete the user.
+- **Make yourself the admin** (once): left menu **SQL Editor** → New query → paste this with YOUR email, then click Run:
+  `update public.profiles set role = 'admin' where email = 'you@example.com';`
+  Everyone else is a regular account (they can do the everyday work, but not delete leads or Ninjas, change Settings or Drive folders). You can make others admins later on the app's **Admin** page.
 
 ## PART G — First sign-in and moving in your old data (you, once)
 1. Open your website address. You should see a **Sign in** box. Enter your email and password.
 2. After a few seconds you see the normal Ninja Program (empty). The top bar shows **Synced**.
-3. Click the **Account** tab (top row) → **"Replace ALL team data with an old ninja_system.db…"**.
+3. Click the **Admin** tab (top row) → **"Replace ALL team data with an old ninja_system.db…"**.
 4. Choose your `ninja_system.db` file, type the word `REPLACE`, click **Replace everything**. Wait for the green message (about a minute).
 5. Click **Leads** — your old data should be there. Delete the loose `.db` file from your computer afterwards (it isn't protected).
 
@@ -83,7 +86,7 @@ Send each teammate **the website address + their email + their password**. They 
 - **Sign out** button is top right.
 
 ## Do this regularly: back up
-Account tab → **Download a copy of all data (.db)**. Save it somewhere safe (it is not encrypted, so don't email it around). The free Supabase plan does **not** make backups for you. Also, a free Supabase project **pauses after about a week of no use** — if the site says it can't load data, open supabase.com, open your project and click **Restore**; nothing is lost.
+Admin tab → **Download a copy of all data (.db)** (admins only). Save it somewhere safe (it is not encrypted, so don't email it around). The free Supabase plan does **not** make backups for you. Also, a free Supabase project **pauses after about a week of no use** — if the site says it can't load data, open supabase.com, open your project and click **Restore**; nothing is lost.
 
 ## If something goes wrong
 | You see | Do this |

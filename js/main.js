@@ -6,6 +6,7 @@
 //   api/*             the old Flask routes     app.js         the screens (original UI)
 //   sync/account_panel.js  the Account tab     sync/config.js  your Supabase address + key
 //   help/help_page.js      the Help page (user guide in help/guide.md)
+//   core/role.js           admin or regular account     sync/admin_panel.js  the Admin page
 
 import { setStorageScope, prefs } from "./core/storage.js";
 import { loadEngine } from "./core/engine.js";
@@ -16,6 +17,9 @@ import { SupabaseClient, switchableStore } from "./sync/supabase.js";
 import { Sync } from "./sync/sync.js";
 import { showLogin, showChoosePassword, showMessage, hideLogin } from "./sync/login.js";
 import { initAccountPanel } from "./sync/account_panel.js";
+import { initAdminPanel } from "./sync/admin_panel.js";
+import { isAdmin, getProfile, onProfileChange } from "./core/role.js";
+import { noticeDialog } from "./core/dialog.js";
 import { initHelpPage } from "./help/help_page.js";
 import * as parentEmail from "./lib/parent_email.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./sync/config.js";
@@ -69,6 +73,7 @@ async function main() {
     } catch (error) {
       sync.stop();
       if (error.code === "NO_SESSION" || error.status === 401) { notice = "Please sign in again."; continue; }
+      if (error.code === "LOCKED") { await client.signOut(); notice = error.message; continue; }
       if (error.status === 404 || /relation|schema cache/i.test(error.message || "")) {
         return showMessage("Signed in, but the database tables aren't set up. Run supabase/schema.sql in Supabase (see SETUP.md). Details: " + error.message);
       }
@@ -82,6 +87,7 @@ async function begin(client, sync, store) {
   window.ninjaApi = (method, path, body, file) => handleRequest(method, path, body, file);
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
   window.ninjaParentEmail = parentEmail; // "Email parents" window on the Ninjas page (js/app.js)
+  window.ninjaRole = { isAdmin, getProfile }; // admin-only buttons in js/app.js
 
   let leaving = false;
   async function signOut() {
@@ -103,6 +109,17 @@ async function begin(client, sync, store) {
   }
   sync.onStatus(updateBar);
   updateBar();
+
+  // The shared database refused a change (an admin-only action): it has been put back; say why.
+  sync.onRefused((messages) => {
+    noticeDialog("Not saved", messages.join("\n") + "\n\nThat change was undone. Ask an admin if it needs doing.");
+  });
+  // An admin locked this account: stop and go back to the sign-in screen.
+  sync.onLocked(async (error) => {
+    leaving = true;
+    await client.signOut();
+    showMessage(error.message, { retry: () => location.reload() });
+  });
   document.getElementById("lockNowBtn").textContent = "Sign out";
   document.getElementById("lockNowBtn").title = "Send any changes and sign out";
   document.getElementById("lockNowBtn").addEventListener("click", signOut);
@@ -144,6 +161,9 @@ async function begin(client, sync, store) {
   setInterval(() => { if (waiting) refreshWhenIdle(); }, 3000);
 
   initAccountPanel({ client, sync, signOut, refreshApp: () => window.ninjaReload() });
+  window.ninjaAdminPanel = initAdminPanel({ client, sync, refreshApp: () => window.ninjaReload() });
+  // Made admin / regular on the Admin page by someone else: show or hide the admin-only buttons now.
+  onProfileChange(() => { if (window.ninjaApplyRole) window.ninjaApplyRole(); });
   initHelpPage();
   startAutoLock(signOut);
 }

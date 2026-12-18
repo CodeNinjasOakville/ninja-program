@@ -129,3 +129,31 @@ input[type="file"] { font-size: 13px; max-width: 100%; }
   .recovery-key { grid-template-columns: repeat(2, 1fr); font-size: 17px; }
   .lock-card { padding: 20px; }
 }
+
+/* ---------- Admin and regular accounts (js/core/role.js, js/sync/admin_panel.js) ---------- */
+/* Admin-only buttons are hidden for regular accounts; they see a short "Only an admin can..." note instead.
+   (The shared database refuses these changes too, so this is only about not offering them.) */
+body:not(.is-admin) .admin-only { display: none !important; }
+body:not(.is-staff) .staff-note { display: none !important; }
+.staff-note { color: var(--muted); font-size: 13px; font-style: italic; margin: 6px 0 10px; }
+.menu-note { display: block; padding: 6px 12px; font-size: 12px; margin: 0; }
+#settingsFields textarea[readonly] { background: #f6f6f6; color: #555; }
+.role-badge { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: #eef1f6; color: #3a4a64; margin-left: 6px; }
+.role-badge.admin { background: #e6f4ea; color: #1e6b34; }
+.role-badge.locked { background: #fdecea; color: #a12a1f; }
+#adminRoot .banner { max-width: 760px; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admin-table th, .admin-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.admin-table th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.admin-table td.when { white-space: nowrap; color: var(--muted); }
+.admin-table td.details { color: #444; }
+.admin-table td.details div { max-width: 420px; overflow-wrap: anywhere; }
+.admin-table td .btn-small { margin-top: 4px; }
+.admin-table tr.is-locked td { color: var(--muted); }
+.admin-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.admin-filters select, .admin-filters input { padding: 5px 8px; font-size: 13px; }
+.act-added { color: var(--success); font-weight: 600; }
+.act-deleted { color: var(--error); font-weight: 600; }
+.act-restored { color: #1d5fa8; font-weight: 600; }
+.admin-scroll { overflow-x: auto; }
+#adminRoot .settings-card { max-width: 1200px; }

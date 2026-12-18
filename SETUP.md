@@ -22,18 +22,22 @@ Open `js/sync/config.js` and paste the two values between the quotes. Save.
 Supabase → **Authentication → Users**:
 - **Add user → Create new user**: type their email and a first password, tick *Auto confirm*; tell them the password (they can change it on the Account tab). Most reliable.
 - or **Invite user**: they get an email with a link where they choose their own password. (Supabase's built-in email sending is limited to a few emails per hour on the free plan.)
-Remove someone's access later by deleting the user here.
+Remove someone's access later by deleting the user here (or lock them on the app's Admin page, which is instant and can be undone).
+
+**Make yourself the first admin** (once): Supabase → **SQL Editor** → run, with your own login email:
+`update public.profiles set role = 'admin' where email = 'you@example.com';`
+Everyone else starts as a regular account; make more admins on the app's **Admin** page.
 
 ## 5. First sign-in and bringing in the old data
 1. Open your site address, sign in. The app loads (empty, with the usual dropdown lists).
-2. **Account → "Replace ALL team data with an old ninja_system.db…"**, choose the file, type REPLACE. Wait for the green message. Done — everyone now sees it. Delete the loose `.db` file from your computer afterwards.
+2. **Admin → "Replace ALL team data with an old ninja_system.db…"**, choose the file, type REPLACE. Wait for the green message. Done — everyone now sees it. Delete the loose `.db` file from your computer afterwards.
 
 ## Every day
 Open the address, sign in (tick "Keep me signed in" on your own device only). The top bar shows **Synced**. If it says **NOT SAVED**, you're offline: keep the tab open, and it saves by itself when the connection returns.
 Auto sign-out after 1 hour idle (change in Account).
 
 ## Backups (do this!)
-Supabase's free plan does **not** include automatic backups. Regularly use **Account → Download a copy of all data (.db)** and keep it somewhere safe (it is *not* encrypted). Also: free projects are **paused after about a week with no use** — open the Supabase dashboard and click Restore if that happens; data is kept. (Check Supabase's current free-plan rules.)
+Supabase's free plan does **not** include automatic backups. Regularly use **Admin → Download a copy of all data (.db)** (admins only) and keep it somewhere safe (it is *not* encrypted). Also: free projects are **paused after about a week with no use** — open the Supabase dashboard and click Restore if that happens; data is kept. (Check Supabase's current free-plan rules.)
 
 ## Forgot password
 Sign-in screen → **Forgot password?** → email arrives → set a new one. (Or an admin sets a new one in Supabase → Authentication → Users.)

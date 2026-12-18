@@ -32,6 +32,7 @@
       <button class="tab-btn" data-group="leads">Leads</button>
       <button class="tab-btn" data-group="drive">Drive folders</button>
       <button class="tab-btn" data-group="settings">Settings</button>
+      <button class="tab-btn admin-only" data-group="admin">Admin</button>
       <button class="tab-btn" data-group="help">Help</button>
       <span class="spacer"></span>
       <span id="saveStatus" class="save-status" role="status" aria-live="polite"></span>
@@ -54,7 +55,7 @@
         <input type="text" id="leadsSearch" placeholder="Search name, phone, email, comments&hellip;">
         <div class="spacer"></div>
         <span class="selection-count" id="leadsSelectionCount"></span>
-        <button class="btn-danger" id="deleteSelectedLeadsBtn" style="display:none;">Delete Selected</button>
+        <button class="btn-danger admin-only" id="deleteSelectedLeadsBtn" style="display:none;">Delete Selected</button>
         <button class="btn-primary" id="addLeadBtn">+ Add a Lead</button>
         <button class="btn-secondary" id="showDuplicatesBtn" title="Show only leads that share a phone number or email">Show Duplicates</button>
         <details class="menu">
@@ -63,7 +64,8 @@
             <button id="printTotemTagsBtn">Print Totem Tags</button>
             <button id="importLeadsBtn">Import leads from a CSV file</button>
             <button id="bulkAddLeadsBtn">Paste many leads at once</button>
-            <button class="menu-danger" id="deleteAllLeadsBtn">Delete ALL leads&hellip;</button>
+            <button class="menu-danger admin-only" id="deleteAllLeadsBtn">Delete ALL leads&hellip;</button>
+            <span class="staff-note menu-note">Deleting leads: admins only</span>
           </div>
         </details>
         <input type="file" id="importLeadsFile" accept=".csv" style="display:none;">
@@ -145,7 +147,7 @@
         <input type="text" id="activeSearch" placeholder="Search name, parent, day, time, &quot;AI&quot; or &quot;JR&quot;&hellip;">
         <div class="spacer"></div>
         <span class="selection-count" id="activeSelectionCount"></span>
-        <button class="btn-danger" id="deleteSelectedActiveBtn" style="display:none;">Delete Selected</button>
+        <button class="btn-danger admin-only" id="deleteSelectedActiveBtn" style="display:none;">Delete Selected</button>
         <button class="btn-primary" id="addActiveBtn">+ Add a Ninja</button>
         <button class="btn-secondary" id="emailParentsBtn" title="Write one email to the parents of the ticked Ninjas, a day, or everyone - opens in Outlook">&#9993; Email parents</button>
         <button class="btn-secondary" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days)">Import from MyStudio</button>
@@ -160,7 +162,8 @@
           <summary class="btn-secondary">More &#9662;</summary>
           <div class="menu-items">
             <button id="bulkAddActiveBtn">Paste many Ninjas at once</button>
-            <button class="menu-danger" id="deleteAllActiveBtn">Delete the WHOLE roster&hellip;</button>
+            <button class="menu-danger admin-only" id="deleteAllActiveBtn">Delete the WHOLE roster&hellip;</button>
+            <span class="staff-note menu-note">Taking Ninjas off the roster: admins only</span>
           </div>
         </details>
         <input type="file" id="importActiveFile" accept=".csv" style="display:none;">
@@ -318,7 +321,8 @@
         Press <b>Open</b> to go to a folder (in a new tab). Everyone signed in sees the same list.</p>
       <div class="banner" id="driveBanner"></div>
       <div id="driveFolders" class="drive-grid"></div>
-      <div class="settings-card drive-form-card">
+      <p class="staff-note">Only an admin can add, change or remove folders. Ask an admin if one is missing or wrong.</p>
+      <div class="settings-card drive-form-card admin-only">
         <h2 id="driveFormTitle">Add a folder</h2>
         <div id="driveSuggestions" class="drive-suggestions"></div>
         <div class="settings-field">
@@ -348,8 +352,9 @@
         <p class="muted">One value per line. These populate the dropdowns in the Add forms.</p>
         <p class="muted"><strong>Belt Colors</strong> order matters - list them lowest to highest.
           That order is what the Rewards owed list uses to work out how many levels someone progressed.</p>
+        <p class="staff-note">Only an admin can change these lists. Ask an admin if something needs adding.</p>
         <div id="settingsFields"></div>
-        <button class="btn-primary" id="saveSettingsBtn">Save Settings</button>
+        <button class="btn-primary admin-only" id="saveSettingsBtn">Save Settings</button>
         <div class="banner" id="settingsBanner"></div>
       </div>
     </section>
@@ -357,6 +362,11 @@
     <!-- ============ HELP: the user guide (help/guide.md), drawn by js/help/help_page.js ============ -->
     <section id="tab-help" class="tab-panel">
       <div id="helpRoot"></div>
+    </section>
+
+    <!-- ============ ADMIN: team members, activity log, risky tools (js/sync/admin_panel.js). Admins only. ============ -->
+    <section id="tab-admin" class="tab-panel">
+      <div id="adminRoot"></div>
     </section>
 
     <!-- ============ ACCOUNT ============ -->

@@ -1,6 +1,7 @@
 import { conn } from "../core/db.js";
 import { route } from "./router.js";
 import { ApiError } from "../lib/util.js";
+import { requireAdmin } from "../core/role.js";
 
 route("GET", "/api/settings", () => {
   const out = {};
@@ -9,6 +10,7 @@ route("GET", "/api/settings", () => {
 });
 
 route("PUT", "/api/settings/:key", ({ params, body }) => {
+  requireAdmin("change the Settings lists");
   if (!Array.isArray(body.values)) throw new ApiError("values must be a list of strings");
   const values = body.values.map((v) => String(v).trim()).filter(Boolean);
   conn.run(

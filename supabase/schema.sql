@@ -124,21 +124,244 @@ create index if not exists ninjas_updated on public.ninjas (updated_at);
 create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
 begin new.updated_at = now(); return new; end $$;
 
+-- ============================================================================================
+-- Added later: admin and regular accounts, locked accounts, and the activity log.
+-- Logins are still made in Supabase -> Authentication -> Users. Each login gets a row here
+-- automatically; a new login is a regular account ('staff'). To make the FIRST admin, run once:
+--     update public.profiles set role = 'admin' where email = 'you@example.com';
+-- After that, admins change roles and lock / unlock people on the app's Admin page.
+-- ============================================================================================
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  email text,
+  role text not null default 'staff' check (role in ('admin', 'staff')),
+  locked boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- Nobody reads or changes this table directly from the website: only through the functions below.
+alter table public.profiles enable row level security;
+revoke all on public.profiles from anon, authenticated;
+
+create or replace function public.add_profile_for_login() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (user_id, email) values (new.id, new.email)
+    on conflict (user_id) do update set email = excluded.email, updated_at = now();
+  return new;
+end $$;
+drop trigger if exists ninja_profile on auth.users;
+create trigger ninja_profile after insert or update of email on auth.users
+  for each row execute function public.add_profile_for_login();
+-- Logins made before this existed (each run adds any that are missing; existing roles are kept).
+insert into public.profiles (user_id, email) select id, email from auth.users on conflict (user_id) do nothing;
+
+-- Signed in and not locked. (A login with no profile row yet counts as a regular account.)
+create or replace function public.is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null
+     and not exists (select 1 from public.profiles where user_id = auth.uid() and locked)
+$$;
+-- Signed in as an admin who is not locked.
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where user_id = auth.uid() and role = 'admin' and not locked)
+$$;
+-- May do admin-only things: an admin, or anything that does not come from the website
+-- (the SQL Editor, the inquiry-email function). Not security definer on purpose: current_user
+-- is 'authenticated' for everyone using the website.
+create or replace function public.acting_as_admin() returns boolean
+language sql stable set search_path = public as $$
+  select current_user not in ('authenticated', 'anon') or public.is_admin()
+$$;
+
+-- The activity log: who added, changed, deleted or restored what, and when. Written by the
+-- database itself (log_activity below), so it can't be faked from a browser. Only admins can read
+-- it, and nobody can change or delete it from the website.
+create table if not exists public.activity_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  user_id uuid,
+  who text,
+  table_name text not null,
+  row_key text,
+  action text not null,          -- added | changed | deleted | restored
+  label text,                    -- the Ninja / lead / setting name, to read the log at a glance
+  changes jsonb                  -- added/deleted: the values; changed: {column: [before, after]}
+);
+create index if not exists activity_log_at on public.activity_log (at desc);
+create index if not exists activity_log_user on public.activity_log (user_id, at desc);
+alter table public.activity_log enable row level security;
+revoke all on public.activity_log from anon, authenticated;
+grant select on public.activity_log to authenticated;
+drop policy if exists admins_read on public.activity_log;
+create policy admins_read on public.activity_log for select to authenticated using ((select public.is_admin()));
+
+create or replace function public.log_short(v jsonb) returns jsonb language sql immutable as $$
+  select case when jsonb_typeof(v) = 'string' and length(v #>> '{}') > 300
+              then to_jsonb(left(v #>> '{}', 300) || '...') else v end
+$$;
+
+create or replace function public.log_activity() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  n jsonb := to_jsonb(new);
+  o jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}'::jsonb end;
+  act text := 'changed';
+  diff jsonb := '{}'::jsonb;
+  k text;
+  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+begin
+  if tg_op = 'INSERT' then act := 'added';
+  elsif coalesce((n->>'deleted')::boolean, false) and not coalesce((o->>'deleted')::boolean, false) then act := 'deleted';
+  elsif not coalesce((n->>'deleted')::boolean, false) and coalesce((o->>'deleted')::boolean, false) then act := 'restored';
+  end if;
+  for k in select jsonb_object_keys(n) loop
+    continue when k in ('updated_at', 'created_at', 'deleted', 'id', 'file_data');
+    if act = 'changed' then
+      if (n->k) is distinct from (o->k) then
+        diff := diff || jsonb_build_object(k, jsonb_build_array(public.log_short(o->k), public.log_short(n->k)));
+      end if;
+    elsif coalesce(n->>k, '') <> '' then
+      diff := diff || jsonb_build_object(k, public.log_short(n->k));
+    end if;
+  end loop;
+  if act = 'changed' and diff = '{}'::jsonb then return null; end if;   -- saved again, nothing different
+  insert into public.activity_log (user_id, who, table_name, row_key, action, label, changes)
+  values (auth.uid(),
+          coalesce(claims->>'email', case when claims->>'role' = 'service_role' then 'Automatic (emails)' else 'Supabase SQL Editor' end),
+          tg_table_name, coalesce(n->>'id', n->>'uid', n->>'key'), act,
+          left(coalesce(n->>'name', n->>'ninja_name', n->>'from_name', n->>'key', ''), 200), diff);
+  return null;
+end $$;
+
 do $$
 declare t text;
 begin
   foreach t in array array['leads','belt_entries','receipts','active_ninjas','jr_notes','jr_skills','print_queue','lead_messages','settings','families','ninjas'] loop
     execute format('drop trigger if exists touch on public.%I', t);
     execute format('create trigger touch before insert or update on public.%I for each row execute function public.touch_updated_at()', t);
-    -- Only signed-in team members can read or change anything. Visitors who are not signed in get nothing.
+    -- Every add / change / delete goes in the activity log.
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update on public.%I for each row execute function public.log_activity()', t);
+    -- Only signed-in team members whose account isn't locked can read or change anything.
+    -- Visitors who are not signed in get nothing.
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists team_all on public.%I', t);
-    execute format('create policy team_all on public.%I for all to authenticated using (true) with check (true)', t);
+    execute format('create policy team_all on public.%I for all to authenticated using ((select public.is_member())) with check ((select public.is_member()))', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update on public.%I to authenticated', t);
   end loop;
 end $$;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- Admin-only changes, refused for regular accounts even if someone gets around the app's buttons.
+-- (Deleting = setting deleted to true; the app never really erases rows.)
+--  * leads: deleting a lead or inquiry
+--  * ninjas / families: deleting a Ninja or family record
+--  * settings: any change, except the answers to "which Ninja is this?" from Fill in belts
+--    (belt_name_links), and the starter lists on a brand-new database
+create or replace function public.guard_admin_only() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if public.acting_as_admin() then return new; end if;
+  if tg_table_name = 'settings' then
+    if new.key = 'belt_name_links' then return new; end if;
+    if tg_op = 'INSERT' and new.key in ('gbs_types', 'coding_experience_options', 'follow_up_options',
+        'gbs_completed_options', 'belt_options', 'jr_skills', 'schedule_days')
+       and not exists (select 1 from public.settings s where s.key = new.key) then
+      return new;
+    end if;
+    raise exception 'Only an admin can change the settings (%).', new.key using errcode = '42501';
+  end if;
+  if tg_op = 'UPDATE' and new.deleted and not old.deleted then
+    raise exception 'Only an admin can delete %.',
+      case tg_table_name when 'leads' then 'leads' when 'ninjas' then 'Ninja records' else 'family records' end
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_admin_only on public.leads;
+create trigger guard_admin_only before update on public.leads for each row execute function public.guard_admin_only();
+drop trigger if exists guard_admin_only on public.ninjas;
+create trigger guard_admin_only before update on public.ninjas for each row execute function public.guard_admin_only();
+drop trigger if exists guard_admin_only on public.families;
+create trigger guard_admin_only before update on public.families for each row execute function public.guard_admin_only();
+drop trigger if exists guard_admin_only on public.settings;
+create trigger guard_admin_only before insert or update on public.settings for each row execute function public.guard_admin_only();
+
+-- The roster: a regular account may remove one of a Ninja's classes (moving them to another
+-- class), but not their LAST class, which would take the Ninja off the roster. Checked after the
+-- whole save, so "add Tuesday, remove Monday" in one go is fine.
+create or replace function public.guard_roster() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.deleted and not old.deleted and not public.acting_as_admin()
+     and not exists (select 1 from public.active_ninjas a
+                     where not a.deleted and a.id <> new.id
+                       and ((new.ninja_uid is not null and a.ninja_uid = new.ninja_uid)
+                         or (new.ninja_uid is null and lower(trim(a.name)) = lower(trim(new.name))))) then
+    raise exception 'Only an admin can take a Ninja off the roster (%).', new.name using errcode = '42501';
+  end if;
+  return null;
+end $$;
+drop trigger if exists guard_roster on public.active_ninjas;
+create trigger guard_roster after update on public.active_ninjas for each row execute function public.guard_roster();
+
+-- What the app asks at sign-in and every sync: am I an admin, am I locked?
+create or replace function public.my_profile() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('email', coalesce(p.email, auth.jwt()->>'email'),
+                            'role', coalesce(p.role, 'staff'), 'locked', coalesce(p.locked, false))
+  from (select 1) one left join public.profiles p on p.user_id = auth.uid()
+$$;
+
+-- The Admin page's team list.
+create or replace function public.team_members()
+returns table (user_id uuid, email text, role text, locked boolean, last_sign_in timestamptz, last_activity timestamptz, is_me boolean)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can see the team list.' using errcode = '42501';
+  end if;
+  return query
+    select p.user_id, p.email, p.role, p.locked, u.last_sign_in_at,
+           (select max(a.at) from public.activity_log a where a.user_id = p.user_id),
+           p.user_id = auth.uid()
+    from public.profiles p left join auth.users u on u.id = p.user_id
+    order by lower(p.email);
+end $$;
+
+-- Make someone an admin / regular account, lock or unlock them. Admins can't lock or demote
+-- themselves, so there is always at least one admin. Written to the activity log.
+create or replace function public.set_member(target uuid, new_role text, new_locked boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare cur public.profiles;
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can change team members.' using errcode = '42501';
+  end if;
+  if new_role not in ('admin', 'staff') then raise exception 'Unknown role "%".', new_role; end if;
+  select * into cur from public.profiles where user_id = target for update;
+  if not found then raise exception 'That team member was not found.'; end if;
+  if target = auth.uid() and (new_role <> 'admin' or new_locked) then
+    raise exception 'You can''t lock yourself or take away your own admin rights. Ask another admin.';
+  end if;
+  if cur.role = new_role and cur.locked = new_locked then return; end if;
+  update public.profiles set role = new_role, locked = new_locked, updated_at = now() where user_id = target;
+  insert into public.activity_log (user_id, who, table_name, row_key, action, label, changes)
+  values (auth.uid(), auth.jwt()->>'email', 'profiles', target::text, 'changed', cur.email,
+          (case when cur.role <> new_role then jsonb_build_object('role', jsonb_build_array(cur.role, new_role)) else '{}'::jsonb end) ||
+          (case when cur.locked <> new_locked then jsonb_build_object('locked', jsonb_build_array(cur.locked, new_locked)) else '{}'::jsonb end));
+end $$;
+
+revoke all on function public.my_profile() from public, anon;
+revoke all on function public.team_members() from public, anon;
+revoke all on function public.set_member(uuid, text, boolean) from public, anon;
+grant execute on function public.my_profile() to authenticated;
+grant execute on function public.team_members() to authenticated;
+grant execute on function public.set_member(uuid, text, boolean) to authenticated;
 
 -- Added later (leads from CRM inquiry emails, see supabase/functions/lead-inquiry and INQUIRY_EMAILS.md).
 -- inquiry_status is 'new' until someone checks the lead and marks it complete ('' after that).

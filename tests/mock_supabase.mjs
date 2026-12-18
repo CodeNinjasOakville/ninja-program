@@ -1,7 +1,11 @@
 // A small in-memory imitation of Supabase (login + the table API) for tests.
 // It enforces the same things the real one does that the app relies on: you must be signed in,
 // ids are handed out by the server, updated_at is set by the server, filters/paging work.
-export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1", "b@example.com": "passw0rd-long-2" }, tokenSeconds = 3600 } = {}) {
+// It also copies the admin rules from supabase/schema.sql: roles + locked accounts (profiles,
+// my_profile, team_members, set_member), the admin-only changes (guard_admin_only, guard_roster)
+// and the activity log. `roles` = { email: "admin" | "staff" }; anyone not listed is an admin, so
+// tests that aren't about roles can do everything.
+export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1", "b@example.com": "passw0rd-long-2" }, tokenSeconds = 3600, roles = {} } = {}) {
   const URL_ = "https://mock.supabase.co";
   const tables = { families: [], ninjas: [], leads: [], belt_entries: [], receipts: [], active_ninjas: [], jr_notes: [], jr_skills: [], print_queue: [], lead_messages: [], settings: [] };
   // Tables keyed by a uid the browser makes (insert-or-update), like the real ones in schema.sql.
@@ -19,6 +23,62 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
   let clock = Date.parse("2026-10-09T12:00:00Z"), n = 0;
   const tick = () => new Date((clock += 1000)).toISOString();
   const api = { tables, stats, users, url: URL_, advance(ms) { clock += ms; }, expireAllAccessTokens() { tokens.clear(); } };
+
+  // ---- roles, locked accounts, activity log (see supabase/schema.sql)
+  const profiles = {};          // email -> { user_id, email, role, locked }
+  const activity = [];          // the activity_log table
+  let logId = 0;
+  const profileOf = (email) => (profiles[email] ??= { user_id: "u-" + email, email, role: roles[email] || "admin", locked: false });
+  Object.keys(users).forEach(profileOf);
+  api.profiles = profiles;
+  api.activity = activity;
+  api.setRole = (email, role) => { profileOf(email).role = role; };
+  api.setLocked = (email, locked) => { profileOf(email).locked = locked; };
+  const isAdminEmail = (email) => { const p = profileOf(email); return p.role === "admin" && !p.locked; };
+  const refuse = (message) => respond(403, { code: "42501", message });
+  const DEFAULT_KEYS = ["gbs_types", "coding_experience_options", "follow_up_options", "gbs_completed_options", "belt_options", "jr_skills", "schedule_days"];
+  const SKIP = new Set(["updated_at", "created_at", "deleted", "id", "file_data"]);
+  function log(email, table, before, after) {
+    const act = !before ? "added" : after.deleted && !before.deleted ? "deleted" : !after.deleted && before.deleted ? "restored" : "changed";
+    const changes = {};
+    for (const k of Object.keys(after)) {
+      if (SKIP.has(k)) continue;
+      if (act === "changed") { if (JSON.stringify(after[k]) !== JSON.stringify(before[k])) changes[k] = [before[k] ?? null, after[k] ?? null]; }
+      else if (after[k] !== null && after[k] !== undefined && after[k] !== "") changes[k] = after[k];
+    }
+    if (act === "changed" && !Object.keys(changes).length) return;
+    activity.push({ id: ++logId, at: new Date(clock).toISOString(), user_id: profileOf(email).user_id, who: email, table_name: table,
+      row_key: String(after.id ?? after.uid ?? after.key), action: act, label: after.name ?? after.ninja_name ?? after.from_name ?? after.key ?? "", changes });
+  }
+  // guard_admin_only for settings: a regular account may only save belt_name_links, or a starter list on an empty database.
+  function settingsRefusal(email, item, exists) {
+    if (isAdminEmail(email) || item.key === "belt_name_links" || (!exists && DEFAULT_KEYS.includes(item.key))) return null;
+    return `Only an admin can change the settings (${item.key}).`;
+  }
+  function rpc(name, who, body) {
+    const me = profileOf(who.email);
+    if (name === "my_profile") return respond(200, { email: me.email, role: me.role, locked: me.locked });
+    if (name === "team_members") {
+      if (!isAdminEmail(who.email)) return refuse("Only an admin can see the team list.");
+      return respond(200, Object.values(profiles).sort((a, b) => a.email.localeCompare(b.email)).map((p) => ({
+        user_id: p.user_id, email: p.email, role: p.role, locked: p.locked, last_sign_in: null,
+        last_activity: activity.filter((l) => l.who === p.email).map((l) => l.at).pop() || null, is_me: p.email === who.email,
+      })));
+    }
+    if (name === "set_member") {
+      if (!isAdminEmail(who.email)) return refuse("Only an admin can change team members.");
+      const target = Object.values(profiles).find((p) => p.user_id === body.target);
+      if (!target) return respond(400, { code: "P0001", message: "That team member was not found." });
+      if (target === me && (body.new_role !== "admin" || body.new_locked)) return respond(400, { code: "P0001", message: "You can't lock yourself or take away your own admin rights. Ask another admin." });
+      const changes = {};
+      if (target.role !== body.new_role) changes.role = [target.role, body.new_role];
+      if (target.locked !== !!body.new_locked) changes.locked = [target.locked, !!body.new_locked];
+      target.role = body.new_role; target.locked = !!body.new_locked;
+      if (Object.keys(changes).length) activity.push({ id: ++logId, at: new Date(clock).toISOString(), user_id: me.user_id, who: me.email, table_name: "profiles", row_key: target.user_id, action: "changed", label: target.email, changes });
+      return respond(204);
+    }
+    return respond(404, { code: "PGRST202", message: `Could not find the function public.${name}` });
+  }
 
   const respond = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   const issue = (email) => {
@@ -40,6 +100,7 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
     const x = row[f.k];
     if (f.op === "eq") return String(x) === f.val || (f.val === "false" && x === false) || (f.val === "true" && x === true);
     if (f.op === "gte") return String(x) >= f.val;
+    if (f.op === "lt") return String(x) < f.val || (typeof x === "number" && x < Number(f.val));
     if (f.op === "in") return f.val.replace(/^\(|\)$/g, "").split(",").includes(String(x));
     throw new Error("mock: unsupported filter " + f.op);
   };
@@ -75,23 +136,45 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
     if (p === "/auth/v1/logout") return respond(204);
     if (p === "/auth/v1/recover") { (api.recoverRequests ||= []).push(body.email); return respond(200, {}); }
 
+    const fn = p.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    if (fn) { if (!who) return respond(401, { code: "PGRST301", message: "JWT expired" }); stats.restCalls++; return rpc(fn[1], who, body || {}); }
     const m = p.match(/^\/rest\/v1\/(\w+)$/);
+    if (m && m[1] === "activity_log") {
+      if (!who) return respond(401, { code: "PGRST301", message: "JWT expired" });
+      if (method !== "GET") return refuse("permission denied for table activity_log");
+      let res = isAdminEmail(who.email) ? activity.filter((r) => parseFilters(u.searchParams).every((f) => matches(r, f))) : [];
+      res = [...res].sort((a, b) => b.id - a.id);
+      return respond(200, res.slice(0, Number(u.searchParams.get("limit") || 1000)).map((r) => ({ ...r })));
+    }
     if (!m || !tables[m[1]]) return respond(404, { message: "not found" });
     if (!who) return respond(401, { code: "PGRST301", message: "JWT expired" });
     stats.restCalls++;
+    // Locked account (is_member() is false): sees nothing, can add nothing, changes reach no rows.
+    if (profileOf(who.email).locked) {
+      if (method === "GET") return respond(200, []);
+      if (method === "POST") return refuse(`new row violates row-level security policy for table "${m[1]}"`);
+      return respond(204);
+    }
     const t = m[1], rows = tables[t], pk = t === "settings" ? "key" : KEYED.has(t) ? "uid" : "id";
     const prefer = headers.prefer || "";
 
     if (method === "GET") {
       let res = rows.filter((r) => parseFilters(u.searchParams).every((f) => matches(r, f)));
       const order = (u.searchParams.get("order") || "").split(",").filter(Boolean);
-      res.sort((a, b) => { for (const o of order) { const [c] = o.split("."); if (a[c] < b[c]) return -1; if (a[c] > b[c]) return 1; } return 0; });
+      res.sort((a, b) => { for (const o of order) { const [c, dir] = o.split("."); const s = dir === "desc" ? -1 : 1; if (a[c] < b[c]) return -s; if (a[c] > b[c]) return s; } return 0; });
       const off = Number(u.searchParams.get("offset") || 0), lim = Math.min(Number(u.searchParams.get("limit") || 1000), 1000);
       return respond(200, res.slice(off, off + lim).map((r) => ({ ...r })));
     }
     if (method === "POST") {
       const list = Array.isArray(body) ? body : [body];
       const out = [];
+      if (t === "settings") {
+        for (const item of list) {
+          const why = settingsRefusal(who.email, item, rows.some((r) => r.key === item.key));
+          if (why) return refuse(why);        // the whole request fails, like one SQL statement
+        }
+      }
+      const before = new Map(rows.map((r) => [r[pk], { ...r }]));
       for (const item of list) {
         for (const c of notNull[t]) if (item[c] === undefined || item[c] === null) return respond(400, { code: "23502", message: `null value in column "${c}"` });
         if (KEYED.has(t)) {
@@ -108,12 +191,29 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
           delete row.id_; rows.push(row); out.push(row);
         }
       }
+      for (const r of out) log(who.email, t, before.get(r[pk]), r);
       return respond(prefer.includes("return=representation") ? 201 : 201, prefer.includes("return=representation") ? out.map((r) => ({ id: r.id })) : undefined);
     }
     if (method === "PATCH") {
       const filters = parseFilters(u.searchParams);
       if (!filters.length) return respond(400, { message: "PATCH needs a filter" });
-      for (const r of rows.filter((r) => filters.every((f) => matches(r, f)))) Object.assign(r, body, { updated_at: tick() });
+      const hit = rows.filter((r) => filters.every((f) => matches(r, f)));
+      const before = hit.map((r) => ({ ...r }));
+      const admin = isAdminEmail(who.email);
+      if (!admin && body.deleted === true && ["leads", "ninjas", "families"].includes(t) && hit.some((r) => !r.deleted)) {
+        return refuse(`Only an admin can delete ${t === "leads" ? "leads" : t === "ninjas" ? "Ninja records" : "family records"}.`);
+      }
+      for (const r of hit) Object.assign(r, body, { updated_at: tick() });
+      if (!admin && t === "active_ninjas" && body.deleted === true) {
+        // guard_roster: after the whole save, every Ninja whose class was removed must still have one.
+        const lastClass = before.find((b) => !b.deleted && !rows.some((a) => !a.deleted && a.id !== b.id &&
+          (b.ninja_uid ? a.ninja_uid === b.ninja_uid : String(a.name).trim().toLowerCase() === String(b.name).trim().toLowerCase())));
+        if (lastClass) {
+          hit.forEach((r, i) => { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, before[i]); });
+          return refuse(`Only an admin can take a Ninja off the roster (${lastClass.name}).`);
+        }
+      }
+      hit.forEach((r, i) => log(who.email, t, before[i], r));
       return respond(204);
     }
     return respond(405, { message: "method not allowed (this mock has no DELETE, like the real grants)" });

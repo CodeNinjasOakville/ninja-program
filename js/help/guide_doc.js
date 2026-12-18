@@ -147,6 +147,10 @@ const SYNONYMS = [
   ["jr", "junior", "scratchjr"],
   ["email", "emails", "emailing", "mail", "outlook", "newsletter", "bcc"],
   ["holiday", "holidays", "christmas", "closure", "closed", "extend", "extension"],
+  ["admin", "admins", "administrator", "manager", "owner", "permission", "permissions", "role", "roles", "regular", "staff"],
+  ["lock", "locked", "unlock", "disable", "disabled", "block", "ban"],
+  ["activity", "audit", "history", "who"],
+  ["restore", "restoring", "undo", "undelete", "recover"],
 ];
 const SYNONYM_OF = new Map();
 SYNONYMS.forEach((group) => group.forEach((word) => SYNONYM_OF.set(word, group)));

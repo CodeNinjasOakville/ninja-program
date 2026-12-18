@@ -4,6 +4,7 @@
 import { conn, getSetting } from "../core/db.js";
 import { route } from "./router.js";
 import { ApiError } from "../lib/util.js";
+import { requireAdmin } from "../core/role.js";
 
 const KEY = "drive_folders";
 
@@ -32,6 +33,7 @@ export function cleanFolders(list) {
 route("GET", "/api/drive-folders", () => getSetting(KEY, []));
 
 route("PUT", "/api/drive-folders", ({ body }) => {
+  requireAdmin("add, change or remove Drive folders");
   const folders = cleanFolders(body && body.folders);
   conn.run(
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

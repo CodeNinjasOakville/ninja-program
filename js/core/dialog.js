@@ -10,7 +10,7 @@ let counter = 0;
 export function askDialog({ title, message, fields = [], confirmText = "OK", cancelText = "Cancel", danger = false, note } = {}) {
   return new Promise((resolve) => {
     const overlay = h("div", { class: "modal-overlay open", role: "dialog", "aria-modal": "true" });
-    const error = h("div", { class: "banner error", role: "alert" });
+    const error = h("div", { class: "banner", role: "alert" });   // becomes "banner error show" when there is something to say
     const inputs = {};
     const id = ++counter;
 
@@ -35,14 +35,14 @@ export function askDialog({ title, message, fields = [], confirmText = "OK", can
     const cancel = h("button", { type: "button", class: "btn-secondary" }, cancelText);
     const ok = h("button", { type: "submit", class: danger ? "btn-danger" : "btn-primary" }, confirmText);
 
-    form.append(
+    form.append(...[
       h("h2", {}, title),
       message ? h("p", { class: "muted dialog-message" }, message) : null,
       note ? h("p", { class: "dialog-note" }, note) : null,
       error,
       ...fieldNodes,
-      h("div", { class: "modal-actions" }, [cancel, ok])
-    );
+      h("div", { class: "modal-actions" }, [cancel, ok]),
+    ].filter(Boolean));   // append(null) would show the word "null"
     overlay.appendChild(h("div", { class: "modal" }, [form]));
 
     const previouslyFocused = document.activeElement;

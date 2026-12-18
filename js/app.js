@@ -313,7 +313,7 @@ document.getElementById("tagBeltsClose").addEventListener("click", () => {
 // PAGES: Ninjas, Belts & Rewards (4 parts), Leads, Drive folders, Settings (+ account), Help (js/help/help_page.js)
 // ================================================================
 
-const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"], help: ["help"] };
+const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"], help: ["help"], admin: ["admin"] };
 let rewardsPart = "rewards"; // which part of Belts & Rewards is showing
 // The parts of Leads (tabs inside the page) and the element each one shows; see applyLeadsView.
 const LEADS_VIEWS = { upcoming: "upcomingLeads", inquiries: "inquiryLeads", messages: "leadMessages", table: "leadsTableWrap" };
@@ -328,6 +328,7 @@ function loadPanel(panel) {
   if (panel === "prints") loadPrints();
   if (panel === "active") loadActiveNinjas();
   if (panel === "drive") loadDriveFolders();
+  if (panel === "admin" && window.ninjaAdminPanel) window.ninjaAdminPanel.refresh();
 }
 
 function showPanels(panels) {
@@ -709,7 +710,8 @@ function renderActiveSchedule(rows, allRows) {
             }
             const editBtn = el("button", { class: "btn-icon btn-edit", title: "Edit / move", text: "\u270e" });
             editBtn.addEventListener("click", () => openActiveModal(row));
-            const delBtn = el("button", { class: "btn-icon", title: "Remove", text: "\u2716" });
+            // Admins only (taking Ninjas off the roster); regular accounts move classes in the Edit window.
+            const delBtn = el("button", { class: "btn-icon admin-only", title: "Remove (admins only)", text: "\u2716" });
             delBtn.addEventListener("click", async () => {
               const message = others.length
                 ? `Remove only ${row.name}'s ${sessionLabel(row)} class? Their other ${others.length} class${others.length === 1 ? "" : "es"} will stay.`
@@ -930,7 +932,7 @@ async function loadActiveNinjas(options) {
     editBtn.addEventListener("click", () => openActiveModal(person.sessions[0]));
     actionsCell.appendChild(editBtn);
 
-    const delBtn = el("button", { class: "btn-icon", title: "Remove (all classes)", text: "\u2716" });
+    const delBtn = el("button", { class: "btn-icon admin-only", title: "Remove (all classes, admins only)", text: "\u2716" });
     delBtn.addEventListener("click", async () => {
       const message = ids.length > 1
         ? `Remove "${person.name}" and all ${ids.length} of their classes from the active roster?`
@@ -2664,7 +2666,7 @@ function inquiryToolbar(rows) {
     const ids = inquiryRowIds.filter((id) => leadsSelected.has(id));
     runInquiryBulk("/api/leads/inquiries/done", { ids }, (r) => `${plural(r.count, "inquiry")} marked complete: they are under Past & other leads now.`);
   });
-  const delSel = el("button", { class: "btn-danger btn-small", type: "button", text: "Delete selected" });
+  const delSel = el("button", { class: "btn-danger btn-small admin-only", type: "button", text: "Delete selected" });
   delSel.addEventListener("click", async () => {
     const ids = inquiryRowIds.filter((id) => leadsSelected.has(id));
     if (!(await confirmDialog("Delete Inquiries", `Permanently delete ${plural(ids.length, "selected inquiry")}? This cannot be undone.`))) return;
@@ -2696,7 +2698,7 @@ function inquiryToolbar(rows) {
     if (!(await confirmDialog("Mark All Complete", `Move all ${plural(rows.length, "inquiry")} to Past & other leads, as they are?`))) return;
     runInquiryBulk("/api/leads/inquiries/done", { all: true }, (r) => `${plural(r.count, "inquiry")} marked complete.`);
   });
-  const delEmpty = el("button", { type: "button", title: "No child, no parent, and no phone or email except our own",
+  const delEmpty = el("button", { class: "admin-only", type: "button", title: "No child, no parent, and no phone or email except our own",
     text: `Delete ${plural(empty.length, "inquiry")} with no details` });
   delEmpty.disabled = !empty.length;
   delEmpty.addEventListener("click", async () => {
@@ -2704,7 +2706,7 @@ function inquiryToolbar(rows) {
       "phone or email (other than our own)? This cannot be undone.")) ) return;
     runInquiryBulk("/api/leads/inquiries/delete", { ids: empty.map((r) => r.id) }, (r) => `Deleted ${plural(r.deletedCount, "empty inquiry")}.`);
   });
-  const delAll = el("button", { class: "menu-danger", type: "button", text: `Delete all ${plural(rows.length, "inquiry")}…` });
+  const delAll = el("button", { class: "menu-danger admin-only", type: "button", text: `Delete all ${plural(rows.length, "inquiry")}…` });
   delAll.addEventListener("click", async () => {
     if (!(await confirmDialog("Delete All Inquiries", `Permanently delete all ${plural(rows.length, "new inquiry")}? ` +
       "Leads already marked complete are not touched. This cannot be undone."))) return;
@@ -2890,7 +2892,7 @@ async function loadLeads() {
     const editBtn = el("button", { class: "btn-icon btn-edit", title: "Edit", text: "\u270e" });
     editBtn.addEventListener("click", () => openLeadModal(row));
 
-    const delBtn = el("button", { class: "btn-icon", title: "Remove", text: "\u2716" });
+    const delBtn = el("button", { class: "btn-icon admin-only", title: "Remove (admins only)", text: "\u2716" });
     delBtn.addEventListener("click", async () => {
       const ok = await confirmDialog("Remove Entry", `Remove "${row.ninja_name}"?`);
       if (!ok) return;
@@ -4164,13 +4166,13 @@ function renderDriveFolders() {
   const box = document.getElementById("driveFolders");
   box.innerHTML = "";
   if (!driveFolders.length) {
-    box.appendChild(el("div", { class: "empty-state", text: "No folders yet. Add the first one below." }));
+    box.appendChild(el("div", { class: "empty-state", text: isAdminNow() ? "No folders yet. Add the first one below." : "No folders yet. An admin can add them." }));
   }
   driveFolders.forEach((f, i) => {
     const open = el("a", { class: "btn-primary btn-small", href: f.url, target: "_blank", rel: "noopener noreferrer", text: "Open ↗" });
-    const edit = el("button", { class: "btn-icon btn-edit", type: "button", title: "Edit this folder", text: "✎" });
+    const edit = el("button", { class: "btn-icon btn-edit admin-only", type: "button", title: "Edit this folder", text: "✎" });
     edit.addEventListener("click", () => startDriveEdit(i));
-    const remove = el("button", { class: "btn-icon", type: "button", title: "Remove from this list (the folder in Drive is not touched)", text: "✕" });
+    const remove = el("button", { class: "btn-icon admin-only", type: "button", title: "Remove from this list (the folder in Drive is not touched)", text: "✕" });
     remove.addEventListener("click", async () => {
       if (!(await confirmDialog("Remove Folder", `Remove "${f.name}" from this list?\n\nThe folder itself stays in Google Drive.`))) return;
       await saveDriveFolders(driveFolders.filter((_, j) => j !== i), `Removed "${f.name}".`);
@@ -4269,6 +4271,7 @@ function renderSettingsForm() {
     wrap.appendChild(el("label", { text: SETTINGS_LABELS[key] }));
     const textarea = el("textarea", { id: "settings_" + key });
     textarea.value = (settings[key] || []).join("\n");
+    textarea.readOnly = !isAdminNow();   // only admins change the lists (checked again by the shared database)
     wrap.appendChild(textarea);
     container.appendChild(wrap);
   });
@@ -4307,6 +4310,19 @@ init();
 
 // Used by the Security tab after the data is replaced (restore / import an old database):
 // forget any ticked rows and reload the screens from the new data.
+// ---- Admin and regular accounts (js/core/role.js; the real rules are in supabase/schema.sql).
+// Anything with class "admin-only" is hidden for regular accounts (css/lock.css); "staff-note" is
+// the "Only an admin can..." text they see instead. main.js calls this again when the role changes.
+function isAdminNow() { return !window.ninjaRole || window.ninjaRole.isAdmin(); }
+window.ninjaApplyRole = function () {
+  const admin = isAdminNow();
+  document.body.classList.toggle("is-admin", admin);
+  document.body.classList.toggle("is-staff", !admin);
+  document.querySelectorAll("#settingsFields textarea").forEach((t) => { t.readOnly = !admin; });
+  if (!admin && document.querySelector('.tab-btn[data-group="admin"].active')) showPage("ninjas");
+};
+window.ninjaApplyRole();
+
 window.ninjaReload = async function () {
   leadsSelected.clear();
   beltsSelected.clear();
