@@ -139,6 +139,33 @@ export function fillTemplate(text, family, options) {
     .replace(/\{\s*day\s*\}/gi, days);
 }
 
+/** The [square bracket] blanks in a message, in order, each once: "[first day]" -> "first day". */
+export function findBlanks(...texts) {
+  const out = [];
+  texts.forEach((t) => {
+    for (const m of String(t || "").matchAll(/\[([^\[\]\n]{1,40})\]/g)) {
+      const label = m[1].trim();
+      if (label && !out.some((x) => x.toLowerCase() === label.toLowerCase())) out.push(label);
+    }
+  });
+  return out;
+}
+
+/** Put what staff typed into the blanks: { "first day": "Wednesday, December 24" }. Empty ones stay as [first day]. */
+export function fillBlanks(text, values) {
+  const lookup = {};
+  Object.entries(values || {}).forEach(([k, v]) => { if (String(v || "").trim()) lookup[k.trim().toLowerCase()] = String(v).trim(); });
+  return String(text || "").replace(/\[([^\[\]\n]{1,40})\]/g, (all, label) => lookup[label.trim().toLowerCase()] ?? all);
+}
+
+/** "2026-12-24" -> "Thursday, December 24" (for blanks filled from a date picker). */
+export function niceDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m) return String(iso || "");
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
 /** The link that opens a new message in Outlook (or the email app) with everything filled in. */
 export function composeLink(choice, { to = [], bcc = [], subject = "", body = "" }) {
   const outlook = OUTLOOK_CHOICES[choice] || OUTLOOK_CHOICES.office;
@@ -152,6 +179,8 @@ export function composeLink(choice, { to = [], bcc = [], subject = "", body = ""
   }
   const params = [];
   if (to.length) params.push("to=" + to.map(enc).join(";"));
+  // Outlook on the web does not reliably take a Bcc list from the link, so the window copies the
+  // addresses for staff to paste into Bcc; it is still passed here for anyone who calls it with one.
   if (bcc.length) params.push("bcc=" + bcc.map(enc).join(";"));
   params.push("subject=" + enc(subject));
   params.push("body=" + enc(body));
@@ -161,12 +190,12 @@ export function composeLink(choice, { to = [], bcc = [], subject = "", body = ""
 /**
  * One email to everyone, with every parent in Bcc so nobody sees the others' addresses.
  * Split into several emails when there are many parents, so each link stays short enough.
- * Returns [{ link, emails }].
+ * Returns [{ link, emails, subject, body }] (subject / body with the fill-ins done).
  */
-export function groupEmailLinks(choice, families, { subject = "", body = "", day = "" } = {}) {
+export function groupEmailLinks(choice, families, { subject = "", body = "", day = "", blanks = {} } = {}) {
   const addresses = [];
   families.forEach((f) => f.emails.forEach((e) => { if (!addresses.includes(e)) addresses.push(e); }));
-  const filled = { subject: fillTemplate(subject, null, { day }), body: fillTemplate(body, null, { day }) };
+  const filled = { subject: fillTemplate(fillBlanks(subject, blanks), null, { day }), body: fillTemplate(fillBlanks(body, blanks), null, { day }) };
   const base = composeLink(choice, { bcc: [], ...filled }).length;
   const batches = [];
   let current = [];
@@ -182,11 +211,11 @@ export function groupEmailLinks(choice, families, { subject = "", body = "", day
     length += extra;
   });
   if (current.length) batches.push(current);
-  return batches.map((emails) => ({ emails, link: composeLink(choice, { bcc: emails, ...filled }) }));
+  return batches.map((emails) => ({ emails, ...filled, link: composeLink(choice, { bcc: emails, ...filled }) }));
 }
 
 /** One personal email per family: { link, subject, body } with their names filled in. */
-export function familyEmailLink(choice, family, { subject = "", body = "", day = "" } = {}) {
-  const filled = { subject: fillTemplate(subject, family, { day }), body: fillTemplate(body, family, { day }) };
+export function familyEmailLink(choice, family, { subject = "", body = "", day = "", blanks = {} } = {}) {
+  const filled = { subject: fillTemplate(fillBlanks(subject, blanks), family, { day }), body: fillTemplate(fillBlanks(body, blanks), family, { day }) };
   return { ...filled, link: composeLink(choice, { to: family.emails, ...filled }) };
 }

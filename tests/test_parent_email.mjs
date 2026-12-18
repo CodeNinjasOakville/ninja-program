@@ -1,7 +1,7 @@
 // "Email parents" on the Ninjas page: one entry per family, names filled in, Outlook links.
 import { check, finish } from "./helpers.mjs";
 import {
-  splitEmails, joinNames, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
+  splitEmails, joinNames, findBlanks, fillBlanks, niceDate, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
   MAX_PER_EMAIL, MAX_LINK_LENGTH, TEMPLATES,
 } from "../js/lib/parent_email.js";
 
@@ -62,5 +62,20 @@ check("a long message makes smaller batches", longBatches.length > 2, longBatche
 const one = familyEmailLink("office", roy, { subject: "For {ninja}", body });
 check("one email per parent: addressed to them", one.link.includes("to=pat%40roy.ca;alex%40roy.ca") && !one.link.includes("bcc="), one.link);
 check("one email per parent: their names filled in", one.subject === "For Sam" && one.body.startsWith("Hi Pat, Sam will miss their Tuesday class"));
+
+// ---- [square bracket] blanks
+check("finds each blank once, in order, in subject and message",
+  JSON.stringify(findBlanks("Closed [first day]", "From [First Day] to [last day] for [how long]")) === '["first day","last day","how long"]');
+check("fills blanks whatever the case", fillBlanks("From [First Day] to [last day]", { "first day": "Dec 24" }) === "From Dec 24 to [last day]");
+check("an empty box leaves the blank showing", fillBlanks("[reason]", { reason: "  " }) === "[reason]");
+check("dates are written out", niceDate("2026-12-24") === "Thursday, December 24", niceDate("2026-12-24"));
+const holiday = TEMPLATES.find((t) => t.id === "holiday");
+const blanks = { "first day": "Thursday, December 24", "last day": "Friday, January 1", "how long": "one week" };
+const filledGroup = groupEmailLinks("office", families, { subject: holiday.subject, body: holiday.body, blanks })[0];
+check("everyone at once: blanks filled in", filledGroup.body.includes("from Thursday, December 24 to Friday, January 1")
+  && filledGroup.body.includes("by one week") && !/\[/.test(filledGroup.body), filledGroup.body);
+const filledOne = familyEmailLink("office", lee, { subject: holiday.subject, body: holiday.body, blanks });
+check("one email per parent: blanks and names filled in", filledOne.body.startsWith("Hi Grace,") && filledOne.body.includes("by one week")
+  && decodeURIComponent(filledOne.link).includes("December 24"));
 
 finish("parent email");

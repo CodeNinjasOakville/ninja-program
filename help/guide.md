@@ -131,12 +131,13 @@ Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …)
 Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
 
 1. **Who** — pick **Ticked Ninjas** (the ones ticked in the List view), **Everyone shown** (what the search box found), **All active Ninjas** (everyone with a class), or **Everyone on** one day (for example to tell Monday families their class is cancelled). **Drop-in Ninjas** is a choice too. A parent with two Ninjas gets one email.
-2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures) or **Class cancelled**, or **Blank**. Change anything in [square brackets].
+2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures) or **Class cancelled**, or **Blank**.
 3. Type the **Subject** and **Message**. These fill-ins are swapped for each family: **{parent}** = the parent's first name, **{ninja}** = their Ninja's first name, **{day}** = their class day. Outlook adds your signature.
-4. **How to send**:
-   - **One email to everyone** — one email with every parent in **Bcc**, so no parent sees another's address. Fill-ins become "Ninja families" and "your Ninja". Press **Open email in Outlook**. With many parents it is split into a few emails (**Open email 1 of 3** …): open and send each one.
+4. **Fill in the blanks** — every [square bracket] in the subject or message, such as [first day], [last day] or [how long], gets a box. Days and dates get a calendar to pick from and are written out ("Thursday, December 24"). What you type goes into every email. Any blank left empty is listed under "Still to fill in".
+5. **How to send**:
+   - **One email to everyone** — one email with every parent in **Bcc**, so no parent sees another's address. Fill-ins become "Ninja families" and "your Ninja". Press **Open email in Outlook**: the email opens with the subject and message, and the parents' addresses are copied for you. In Outlook click **Bcc**, press **Ctrl+V** to paste them, then **Send**. With many parents it is split into a few emails (**Open email 1 of 3** …): open, paste and send each one.
    - **One email to each parent** — each parent gets their own email, addressed to them, with their names filled in. Press **Open next** (or **Open email** beside a parent): it opens one email in a new tab. Send it, come back and press **Open next** again. Opened emails show **✓ Opened**.
-5. **Open in** — **work / school** Outlook (outlook.office.com), **personal** Outlook (outlook.live.com), or this computer's email app. The app remembers your choice on this computer.
+6. **Open in** — **work / school** Outlook (outlook.office.com), **personal** Outlook (outlook.live.com), or this computer's email app. The app remembers your choice on this computer.
 
 **Copy addresses** copies every parent's email address so you can paste them into Bcc yourself. **Copy message** copies the message text, in case Outlook cuts off a very long one.
 

@@ -1043,7 +1043,7 @@ document.getElementById("printBeltListActiveBtn").addEventListener("click", asyn
 // ---- Email parents (opens ready-made emails in Outlook on the web; js/lib/parent_email.js) ----
 
 const EMAIL_OUTLOOK_KEY = "ninja.emailOutlook";
-const emailDraft = { subject: "", body: "", template: "blank" };
+const emailDraft = { subject: "", body: "", template: "blank", blanks: {} }; // blanks: "first day" (lowercase) -> what was typed
 const emailOpened = new Set(); // which emails were opened while the window is up ("✓ Opened")
 
 function emailDayOf(row) {
@@ -1090,6 +1090,7 @@ function openEmailParents(preferred) {
   outlook.value = mail.OUTLOOK_CHOICES[savedOutlook] ? savedOutlook : "office";
   document.getElementById("emailSubject").value = emailDraft.subject;
   document.getElementById("emailBody").value = emailDraft.body;
+  renderEmailBlanks();
   emailOpened.clear();
   hideBanner("emailBanner");
   document.getElementById("emailModalOverlay").classList.add("open");
@@ -1104,16 +1105,67 @@ function emailState() {
     mail, scope, families, missing,
     choice: document.getElementById("emailOutlook").value,
     mode: (document.querySelector('input[name="emailMode"]:checked') || {}).value || "bcc",
-    text: { subject: document.getElementById("emailSubject").value, body: document.getElementById("emailBody").value, day: scope.day || "" },
+    text: {
+      subject: document.getElementById("emailSubject").value, body: document.getElementById("emailBody").value,
+      day: scope.day || "", blanks: emailBlankValues(),
+    },
   };
 }
 
+// A blank about a day or date ("[first day]", "[date]") gets a date picker; the rest a text box.
+const emailBlankIsDate = (label) => /\b(day|date)\b/i.test(label);
+
+function emailBlankLabels() {
+  return window.ninjaParentEmail.findBlanks(document.getElementById("emailSubject").value, document.getElementById("emailBody").value);
+}
+
+// What goes into each blank: dates written out ("Thursday, December 24").
+function emailBlankValues() {
+  const values = {};
+  emailBlankLabels().forEach((label) => {
+    const raw = emailDraft.blanks[label.toLowerCase()] || "";
+    values[label] = emailBlankIsDate(label) ? window.ninjaParentEmail.niceDate(raw) : raw;
+  });
+  return values;
+}
+
+// One box per [square bracket] in the subject / message. Rebuilt only when the list of blanks changes,
+// so typing in a box keeps its place.
+function renderEmailBlanks() {
+  const labels = emailBlankLabels();
+  const box = document.getElementById("emailBlanks");
+  const shown = [...box.querySelectorAll("input")].map((i) => i.dataset.label).join("\n");
+  document.getElementById("emailBlanksField").style.display = labels.length ? "block" : "none";
+  if (shown === labels.join("\n")) return;
+  box.innerHTML = "";
+  labels.forEach((label) => {
+    const input = el("input", { type: emailBlankIsDate(label) ? "date" : "text", "data-label": label, placeholder: label });
+    input.value = emailDraft.blanks[label.toLowerCase()] || "";
+    input.addEventListener("input", () => {
+      emailDraft.blanks[label.toLowerCase()] = input.value;
+      renderEmailLinks();
+    });
+    box.appendChild(el("label", { class: "email-blank" }, [el("span", { text: label }), input]));
+  });
+}
+
+// Copy the parents' addresses as the Outlook email opens, ready to paste into Bcc.
+async function copyBccAddresses(emails, which) {
+  try {
+    await navigator.clipboard.writeText(emails.join("; "));
+    showBanner("emailBanner", `${plural(emails.length, "address", "addresses")}${which} copied. In Outlook, click Bcc, then press Ctrl+V to paste them.`, "success");
+  } catch (_) {
+    showBanner("emailBanner", "Could not copy the addresses. Press Copy addresses, then paste them into Bcc in Outlook.", "error");
+  }
+}
+
 // A link that opens the draft. Outlook opens in a new tab; the email app opens without one.
-function emailOpenLink(href, text, key, choice) {
+function emailOpenLink(href, text, key, choice, onOpen) {
   const a = el("a", { class: "btn-primary btn-small email-open", href, text: emailOpened.has(key) ? "\u2713 Opened" : text });
   if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
   if (emailOpened.has(key)) a.classList.add("opened");
   a.addEventListener("click", () => {
+    if (onOpen) onOpen();
     emailOpened.add(key);
     a.textContent = "\u2713 Opened";
     a.classList.add("opened");
@@ -1143,14 +1195,30 @@ function renderEmailLinks() {
   });
   if (!families.length) return;
 
+  const unfilled = Object.entries(text.blanks).filter(([, v]) => !String(v).trim()).map(([k]) => k);
+  if (unfilled.length) {
+    box.appendChild(el("p", { class: "email-warning", text: `Still to fill in: ${unfilled.join(", ")}. Until you do, the email will say [${unfilled[0]}].` }));
+  }
+
   if (mode === "bcc") {
     const batches = mail.groupEmailLinks(choice, families, text);
+    if (choice !== "mailto") {
+      box.appendChild(el("p", { class: "email-steps" }, [
+        document.createTextNode("Pressing the button opens the email in Outlook "),
+        el("b", { text: "and copies the parents' addresses" }),
+        document.createTextNode(". In Outlook, click "), el("b", { text: "Bcc" }),
+        document.createTextNode(" and press "), el("b", { text: "Ctrl+V" }),
+        document.createTextNode(" to paste them, then "), el("b", { text: "Send" }), document.createTextNode("."),
+      ]));
+    }
     if (batches.length > 1) {
       box.appendChild(el("p", { class: "muted", text: `That is a lot of parents for one email, so it is split into ${batches.length} emails. Open and send each one.` }));
     }
     batches.forEach((b, i) => {
-      const label = batches.length > 1 ? `Open email ${i + 1} of ${batches.length} (${b.emails.length} in Bcc)` : `Open email in Outlook (${b.emails.length} in Bcc)`;
-      box.appendChild(el("div", { class: "email-batch" }, [emailOpenLink(b.link, choice === "mailto" ? label.replace(" in Outlook", "") : label, "bcc" + i, choice)]));
+      const label = batches.length > 1 ? `Open email ${i + 1} of ${batches.length} (${plural(b.emails.length, "parent")})` : `Open email in Outlook (${plural(b.emails.length, "parent")})`;
+      const copy = choice === "mailto" ? null : () => copyBccAddresses(b.emails, batches.length > 1 ? ` for email ${i + 1}` : "");
+      const link = choice === "mailto" ? b.link : mail.composeLink(choice, { subject: b.subject, body: b.body });
+      box.appendChild(el("div", { class: "email-batch" }, [emailOpenLink(link, choice === "mailto" ? label.replace(" in Outlook", "") : label, "bcc" + i, choice, copy)]));
     });
     if (batches.some((b) => b.link.length > mail.MAX_LINK_LENGTH)) {
       box.appendChild(el("p", { class: "muted", text: "The message is very long. If Outlook cuts it off, press Copy message and paste it into the email." }));
@@ -1196,6 +1264,7 @@ document.getElementById("emailModalClose").addEventListener("click", () => {
 });
 ["emailSubject", "emailBody"].forEach((id) => document.getElementById(id).addEventListener("input", () => {
   saveEmailDraft();
+  renderEmailBlanks();
   renderEmailLinks();
 }));
 document.getElementById("emailWho").addEventListener("change", () => { emailOpened.clear(); renderEmailLinks(); });
@@ -1215,6 +1284,7 @@ document.getElementById("emailTemplate").addEventListener("change", async (e) =>
   document.getElementById("emailSubject").value = t.subject;
   document.getElementById("emailBody").value = t.body;
   saveEmailDraft();
+  renderEmailBlanks();
   renderEmailLinks();
 });
 // Clicking a Ninja with no parent email opens their page, so close this window first.
@@ -1238,7 +1308,7 @@ document.getElementById("emailCopyAddresses").addEventListener("click", () => {
 });
 document.getElementById("emailCopyMessage").addEventListener("click", () => {
   const { mail, text } = emailState();
-  copyText(mail.fillTemplate(text.body, null, { day: text.day }), "The message");
+  copyText(mail.fillTemplate(mail.fillBlanks(text.body, text.blanks), null, { day: text.day }), "The message");
 });
 
 // ---- Import CSV (Active Ninjas) ----

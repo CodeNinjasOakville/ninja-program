@@ -1002,3 +1002,8 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .email-missing { margin-top: 10px; font-size: 12.5px; }
 .email-missing summary { cursor: pointer; color: #9a5b00; }
 .email-missing-row { padding: 2px 0; }
+.email-blanks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.email-blank { display: flex; flex-direction: column; gap: 3px; font-weight: 400 !important; font-size: 12px; }
+.email-blank span { font-weight: 600; }
+.email-warning { color: #9a5b00; font-size: 12.5px; margin: 4px 0; }
+.email-steps { font-size: 12.5px; background: #eef2ff; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
