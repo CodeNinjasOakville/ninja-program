@@ -148,7 +148,7 @@ Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …)
 Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. (For a Ninja who missed a class, see Letting parents know about a missed class.) Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
 
 1. **Who** — pick **Ticked Ninjas** (the ones ticked in the List view), **Everyone shown** (what the search box found), **All active Ninjas** (everyone with a class), or **Everyone on** one day (for example to tell Monday families their class is cancelled). **Drop-in Ninjas** is a choice too. A parent with two Ninjas gets one email.
-2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures), **Class cancelled** or **Missed class**, or **Blank**.
+2. **Start from** — a ready-made message (admins can add and change these, see Message templates), such as **Holiday closure - membership extended** (for Christmas and other closures), **Class cancelled** or **Missed class**, or **Blank**.
 3. Type the **Subject** and **Message**. These fill-ins are swapped for each family: **{parent}** = the parent's first name, **{ninja}** = their Ninja's first name, **{day}** = their class day, **{time}** = their class time. Outlook adds your signature.
 4. **Fill in the blanks** — every [square bracket] in the subject or message, such as [first day], [last day] or [how long], gets a box. Days and dates get a calendar to pick from and are written out ("Thursday, December 24"). What you type goes into every email. Any blank left empty is listed under "Still to fill in".
 5. **How to send**:
@@ -156,7 +156,9 @@ Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the t
    - **One email to each parent** — each parent gets their own email, addressed to them, with their names filled in. Press **Open next** (or **Open email** beside a parent): it opens one email in a new tab. Send it, come back and press **Open next** again. Opened emails show **✓ Opened**.
 6. **Open in** — **work / school** Outlook (outlook.office.com), **personal** Outlook (outlook.live.com), or this computer's email app. The app remembers your choice on this computer.
 
-**Copy addresses** copies every parent's email address so you can paste them into Bcc yourself. **Copy message** copies the message text, in case Outlook cuts off a very long one.
+**Copy addresses** copies every parent's email address so you can paste them into Bcc yourself.
+
+Admins also see **Save as template**: type a name and press **Save template** to keep the subject and message under Start from for the whole team (using the name of an existing template replaces it). See Message templates. **Copy message** copies the message text, in case Outlook cuts off a very long one.
 
 Ninjas with no parent email are listed at the bottom ("not included"). Click a name to open their page and add the parent's email with **Edit**.
 
@@ -418,6 +420,21 @@ Admins only.
 - **JR skills checklist** — one skill per line: `Area: Skill | words to look for in notes`. A word ending in `*` also matches longer words; a word starting with `-` means "not when that word is there".
 
 Press **Save Settings**. Changes apply to the whole team. Only admins can change the lists; a regular account sees them greyed out with the note "Only an admin can change these lists".
+
+### Message templates
+
+The ready-made messages under **Start from** in the Email parents window are kept on the **Settings** page under **Message templates**, shared by the whole team. Admins can add and change them; everyone else can read them and use them.
+
+- Click a template's name to open it, then change its **Name** (what shows under Start from), **Subject** or **Message**.
+- **+ Add a template** adds a new one at the bottom.
+- **↑ Move up** and **↓ Move down** change the order under Start from. **Delete template** removes one.
+- The template marked **used for Missed** is the email the Missed button uses. It can be changed but not deleted.
+- **Missed class text message** is the text the Missed button gives you to paste into the CRM.
+- Press **Save templates**. Nothing changes for the team until you do, and a teammate's update does not wipe what you are typing.
+
+In templates, **{parent}**, **{ninja}**, **{day}** and **{time}** are filled in for each family, and anything in [square brackets], such as [first day], gets a box to fill in when the message is sent.
+
+> Until an admin saves templates for the first time, the app offers its built-in ones (Holiday closure, Class cancelled, Missed class, General note).
 
 ### Your account
 

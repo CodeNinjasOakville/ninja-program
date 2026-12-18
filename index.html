@@ -357,6 +357,21 @@
         <button class="btn-primary admin-only" id="saveSettingsBtn">Save Settings</button>
         <div class="banner" id="settingsBanner"></div>
       </div>
+      <div class="settings-card">
+        <h2>Message templates</h2>
+        <p class="muted">The ready-made messages under <b>Start from</b> in the Email parents window, shared by the whole
+          team. Fill-ins: <b>{parent}</b>, <b>{ninja}</b>, <b>{day}</b>, <b>{time}</b>. Anything in [square brackets] gets a
+          box to fill in when the message is sent.</p>
+        <p class="staff-note">Only an admin can add or change templates.</p>
+        <div id="templateList"></div>
+        <button class="btn-secondary admin-only" id="addTemplateBtn" type="button">+ Add a template</button>
+        <div class="settings-field template-missed-text">
+          <label for="missedTextSetting">Missed class text message (the text pasted into the CRM)</label>
+          <textarea id="missedTextSetting"></textarea>
+        </div>
+        <button class="btn-primary admin-only" id="saveTemplatesBtn" type="button">Save templates</button>
+        <div class="banner" id="templatesBanner"></div>
+      </div>
     </section>
 
     <!-- ============ HELP: the user guide (help/guide.md), drawn by js/help/help_page.js ============ -->
@@ -775,7 +790,13 @@
         <div class="muted">Add a parent email in their Edit window (click the name) to include them.</div>
         <div id="emailMissingList"></div>
       </details>
+      <div class="email-save-template admin-only" id="emailSaveTemplateRow" hidden>
+        <input type="text" id="emailSaveTemplateName" placeholder="Template name">
+        <button class="btn-primary btn-small" id="emailSaveTemplateOk" type="button">Save template</button>
+        <button class="btn-secondary btn-small" id="emailSaveTemplateCancel" type="button">Cancel</button>
+      </div>
       <div class="modal-actions">
+        <button class="btn-secondary admin-only" id="emailSaveTemplateBtn" title="Admins: keep this subject and message under Start from for everyone">Save as template</button>
         <button class="btn-secondary" id="emailCopyAddresses">Copy addresses</button>
         <button class="btn-secondary" id="emailCopyMessage">Copy message</button>
         <button class="btn-secondary" id="emailModalClose">Close</button>

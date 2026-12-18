@@ -1,6 +1,10 @@
 // "Email parents" on the Ninjas page: one entry per family, names filled in, Outlook links.
 import { check, finish } from "./helpers.mjs";
+import { openDatabase, closeDatabase } from "../js/core/db.js";
+import { handleRequest } from "../js/api/index.js";
+import { setProfile } from "../js/core/role.js";
 import {
+  cleanTemplates, templatesFrom, missedTextFrom,
   splitEmails, joinNames, findBlanks, fillBlanks, niceDate, splitPhones, familyRecipients, familyText, MISSED_TEXT, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
   MAX_PER_EMAIL, MAX_LINK_LENGTH, TEMPLATES,
 } from "../js/lib/parent_email.js";
@@ -99,5 +103,42 @@ const missedTpl = TEMPLATES.find((t) => t.id === "missed");
 const missedMail = familyEmailLink("office", leeF, { subject: missedTpl.subject, body: missedTpl.body, day: "Monday", blanks: { "class date": "Monday, December 14" } });
 check("missed-class email: addressed to the parent with names filled in", missedMail.subject === "Leo and Mia missed class on Monday, December 14"
   && missedMail.body.includes("at their Monday 4 PM and 5 PM class"), missedMail.subject + " / " + missedMail.body);
+
+// ---- Templates admins make or change (Settings -> Message templates)
+check("until an admin saves some: Blank, then the built-in templates", JSON.stringify(templatesFrom(null).map((t) => t.id)) === JSON.stringify(TEMPLATES.map((t) => t.id)));
+check("built-in missed-class text until one is saved", missedTextFrom(null) === MISSED_TEXT && missedTextFrom({ missed_text: "Hi {parent}" }) === "Hi {parent}");
+const cleaned = cleanTemplates([
+  { id: "holiday", label: " Holiday ", subject: "Closed", body: "Hi {parent}\r\nBye" },
+  { id: "", label: "Picture day", subject: "", body: "Smile" },
+  { id: "", label: "Picture day", subject: "", body: "Again" },
+  { id: "", label: "", subject: "", body: "  " },
+  { id: "blank", label: "My blank", subject: "", body: "x" },
+]);
+check("names trimmed, Windows line breaks fixed", cleaned[0].label === "Holiday" && cleaned[0].body === "Hi {parent}\nBye");
+check("new templates get an id from their name, never repeated", cleaned[1].id === "picture-day" && cleaned[2].id === "picture-day-2", cleaned.map((t) => t.id));
+check("an empty new template is skipped, and nothing can take Blank's place", !cleaned.some((t) => t.id === "blank") && cleaned.length === 5, cleaned.map((t) => t.id));
+check("the missed-class template is always kept", cleaned.some((t) => t.id === "missed"));
+let threw = "";
+try { cleanTemplates([{ label: "", subject: "Hi", body: "x" }]); } catch (e) { threw = e.message; }
+check("a template needs a name", /name/i.test(threw), threw);
+check("saved templates come after Blank", JSON.stringify(templatesFrom({ templates: cleaned }).map((t) => t.id).slice(0, 3)) === '["blank","holiday","picture-day"]');
+
+openDatabase(null);
+const before = await handleRequest("GET", "/api/message-templates");
+check("route: built-in templates on a new database", !before.saved && before.templates.some((t) => t.id === "holiday") && before.missed_text === MISSED_TEXT);
+const savedT = await handleRequest("PUT", "/api/message-templates", {
+  templates: [{ id: "", label: "Picture day", subject: "Picture day on [date]", body: "Hi {parent}, ..." }, ...before.templates.filter((t) => t.id === "missed")],
+  missed_text: "Hi {parent}, {ninja} missed class.",
+});
+check("route: an admin saves templates", savedT.saved && savedT.templates.map((t) => t.id).join(",") === "blank,picture-day,missed", savedT.templates.map((t) => t.id));
+const after = await handleRequest("GET", "/api/message-templates");
+check("route: saved templates and text are kept (shared setting, synced to the team)", after.templates[1].label === "Picture day" && after.missed_text === "Hi {parent}, {ninja} missed class.");
+setProfile({ email: "staff@example.com", role: "staff", locked: false });
+let refused = null;
+try { await handleRequest("PUT", "/api/message-templates", { templates: [] }); } catch (e) { refused = e; }
+check("route: a regular account cannot change templates", refused && refused.status === 403 && /only an admin/i.test(refused.message), refused && refused.message);
+check("route: a regular account still sees them", (await handleRequest("GET", "/api/message-templates")).templates[1].label === "Picture day");
+setProfile({ email: "", role: "admin", locked: false });
+closeDatabase();
 
 finish("parent email");

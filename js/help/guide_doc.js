@@ -146,6 +146,7 @@ const SYNONYMS = [
   ["drive", "folder", "folders", "google"],
   ["jr", "junior", "scratchjr"],
   ["email", "emails", "emailing", "mail", "outlook", "newsletter", "bcc"],
+  ["template", "templates", "ready-made", "wording"],
   ["missed", "absent", "absence", "attendance", "no-show", "skipped"],
   ["holiday", "holidays", "christmas", "closure", "closed", "extend", "extension"],
   ["admin", "admins", "administrator", "manager", "owner", "permission", "permissions", "role", "roles", "regular", "staff"],

@@ -1020,3 +1020,20 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .email-text-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .btn-small.opened { background: #e6f4ea; color: #1e6b34; }
 .email-text-actions a.btn-secondary { border: 1px solid var(--border); border-radius: 6px; line-height: 1.5; }
+
+/* ---------- Message templates (Settings) ---------- */
+.template-card { border: 1px solid #e3e6ee; border-radius: 8px; margin-bottom: 8px; background: #fff; }
+.template-card summary { cursor: pointer; padding: 9px 12px; font-size: 13px; }
+.template-card[open] summary { border-bottom: 1px solid #f0f1f5; }
+.template-card > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.template-field { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; font-size: 12.5px; }
+.template-field span { font-weight: 600; }
+.template-field input { width: 100%; }
+.template-field textarea.template-body { width: 100%; min-height: 160px; font-family: inherit; font-size: 13px; resize: vertical; }
+.template-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 10px 0 12px; }
+.template-tag { margin-left: 8px; font-size: 11px; background: #eef2ff; color: #3b4cc0; border-radius: 10px; padding: 1px 8px; }
+.template-missed-text { margin-top: 14px; }
+.template-missed-text textarea { min-height: 70px; }
+.email-save-template { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.email-save-template[hidden] { display: none; }
+.email-save-template input { flex: 1; }

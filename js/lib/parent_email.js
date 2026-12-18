@@ -55,6 +55,54 @@ export const TEMPLATES = [
   },
 ];
 
+/** The setting admins save their own templates in: { templates: [{id, label, subject, body}], missed_text }. */
+export const TEMPLATES_SETTING = "message_templates";
+export const MISSED_ID = "missed";
+const MAX_TEMPLATES = 40;
+
+function slug(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "template";
+}
+
+/**
+ * Tidy a list of templates before saving: names required, ids kept (or made from the name) and
+ * never repeated, "Blank" left out (it is always offered), and the missed-class one always kept.
+ */
+export function cleanTemplates(list) {
+  if (!Array.isArray(list)) throw new Error("templates must be a list");
+  const out = [];
+  const used = new Set(["blank"]);
+  list.slice(0, MAX_TEMPLATES).forEach((t) => {
+    const label = String((t && t.label) || "").trim().slice(0, 80);
+    const subject = String((t && t.subject) || "").trim().slice(0, 200);
+    const body = String((t && t.body) || "").replace(/\r\n/g, "\n").slice(0, 5000);
+    if (!label && !subject && !body.trim()) return; // an empty new one: skip
+    if (!label) throw new Error("Every template needs a name.");
+    let id = String((t && t.id) || "").trim() || slug(label);
+    if (id === "blank") id = slug(label);
+    let n = 2;
+    const base = id;
+    while (used.has(id)) id = `${base}-${n++}`;
+    used.add(id);
+    out.push({ id, label, subject, body });
+  });
+  if (!out.some((t) => t.id === MISSED_ID)) out.push({ ...TEMPLATES.find((t) => t.id === MISSED_ID) });
+  return out;
+}
+
+/** The templates to offer: Blank, then the saved ones (or the built-in ones until an admin saves some). */
+export function templatesFrom(saved) {
+  const own = saved && Array.isArray(saved.templates) && saved.templates.length ? saved.templates : TEMPLATES.filter((t) => t.id !== "blank");
+  const list = [TEMPLATES[0], ...own.filter((t) => t && t.id !== "blank")];
+  if (!list.some((t) => t.id === MISSED_ID)) list.push(TEMPLATES.find((t) => t.id === MISSED_ID));
+  return list;
+}
+
+/** The missed-class text message: the saved one, or the built-in one. */
+export function missedTextFrom(saved) {
+  return (saved && String(saved.missed_text || "").trim()) ? String(saved.missed_text) : MISSED_TEXT;
+}
+
 /** The text message for a missed class (pasted into the CRM). Short, so it fits in one or two texts. */
 export const MISSED_TEXT =
   "Hi {parent}, {ninja} was not at their {day} {time} class on [class date]. We're letting you know for your records. " +

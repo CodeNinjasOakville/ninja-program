@@ -12,7 +12,8 @@ let editingLeadId = null;
 let editingBeltId = null;
 let activeView = "schedule";
 let activeRowsCache = [];
-let activeAllRowsCache = []; // the whole roster, whatever the search box says
+let activeAllRowsCache = [];
+let messageTemplates = null; // { templates, missed_text } from GET /api/message-templates (Settings -> Message templates) // the whole roster, whatever the search box says
 let beltsRowsCache = [];
 let rewardsRowsCache = [];
 
@@ -1077,6 +1078,21 @@ function emailScopes() {
   return scopes;
 }
 
+// The templates under "Start from": the team's saved ones (Settings), else the built-in ones.
+function emailTemplates() {
+  return messageTemplates && Array.isArray(messageTemplates.templates) ? messageTemplates.templates : window.ninjaParentEmail.templatesFrom(null);
+}
+function emailMissedText() {
+  return messageTemplates && messageTemplates.missed_text ? messageTemplates.missed_text : window.ninjaParentEmail.MISSED_TEXT;
+}
+function fillTemplatePicker() {
+  const tmpl = document.getElementById("emailTemplate");
+  tmpl.innerHTML = "";
+  emailTemplates().forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
+  if (!emailTemplates().some((t) => t.id === emailDraft.template)) emailDraft.template = "blank";
+  tmpl.value = emailDraft.template;
+}
+
 function emailRosterDays() {
   return [...new Set(activeAllRowsCache.map(emailDayOf).filter(Boolean))].sort((a, b) => dayIndex(a) - dayIndex(b) || a.localeCompare(b));
 }
@@ -1139,12 +1155,11 @@ function openEmailParents(preferred, missedDay) {
   if (wantDay !== emailMissed.day || !emailDraft.blanks["class date"]) setMissedDay(wantDay);
   else dayPick.value = wantDay;
   document.getElementById("emailMissedDate").value = emailDraft.blanks["class date"] || "";
-  if (!emailMissed.text) emailMissed.text = mail.MISSED_TEXT;
+  if (!emailMissed.text) emailMissed.text = emailMissedText();
   document.getElementById("emailText").value = emailMissed.text;
 
   const tmpl = document.getElementById("emailTemplate");
-  if (!tmpl.options.length) mail.TEMPLATES.forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
-  tmpl.value = emailDraft.template;
+  fillTemplatePicker();
   const outlook = document.getElementById("emailOutlook");
   if (!outlook.options.length) {
     Object.entries(mail.OUTLOOK_CHOICES).forEach(([id, c]) => outlook.appendChild(el("option", { value: id, text: c.label })));
@@ -1168,8 +1183,8 @@ function applyEmailScope() {
   document.getElementById("emailSubjectLabel").textContent = missed ? "Email subject (for parents you press Email for)" : "Subject";
   if (missed) {
     // Start from the missed-class email unless something of their own is typed.
-    const t = window.ninjaParentEmail.TEMPLATES.find((x) => x.id === "missed");
-    const own = emailDraft.body.trim() && !window.ninjaParentEmail.TEMPLATES.some((x) => x.body === emailDraft.body);
+    const t = emailTemplates().find((x) => x.id === "missed");
+    const own = emailDraft.body.trim() && !emailTemplates().some((x) => x.body === emailDraft.body);
     if (!own && emailDraft.template !== "missed") {
       emailDraft.template = "missed";
       document.getElementById("emailTemplate").value = "missed";
@@ -1439,7 +1454,7 @@ document.getElementById("emailOutlook").addEventListener("change", (e) => {
   renderEmailLinks();
 });
 document.getElementById("emailTemplate").addEventListener("change", async (e) => {
-  const t = window.ninjaParentEmail.TEMPLATES.find((x) => x.id === e.target.value);
+  const t = emailTemplates().find((x) => x.id === e.target.value);
   const typed = document.getElementById("emailSubject").value.trim() || document.getElementById("emailBody").value.trim();
   if (typed && !(await confirmDialog("Replace your message?", `Replace the subject and message with "${t.label}"?`))) {
     e.target.value = emailDraft.template;
@@ -1455,6 +1470,39 @@ document.getElementById("emailTemplate").addEventListener("change", async (e) =>
 // Clicking a Ninja with no parent email opens their page, so close this window first.
 document.getElementById("emailMissingList").addEventListener("click", (e) => {
   if (e.target.closest(".name-link")) document.getElementById("emailModalOverlay").classList.remove("open");
+});
+
+// Admins: keep what is in the window as a template for everyone (same id = replace that template).
+document.getElementById("emailSaveTemplateBtn").addEventListener("click", () => {
+  const current = emailTemplates().find((t) => t.id === emailDraft.template && t.id !== "blank");
+  const row = document.getElementById("emailSaveTemplateRow");
+  row.hidden = false;
+  const name = document.getElementById("emailSaveTemplateName");
+  name.value = current ? current.label : "";
+  name.focus();
+});
+document.getElementById("emailSaveTemplateCancel").addEventListener("click", () => {
+  document.getElementById("emailSaveTemplateRow").hidden = true;
+});
+document.getElementById("emailSaveTemplateOk").addEventListener("click", async () => {
+  const label = document.getElementById("emailSaveTemplateName").value.trim();
+  if (!label) return showBanner("emailBanner", "Give the template a name.", "error");
+  const list = emailTemplates().filter((t) => t.id !== "blank");
+  const same = list.find((t) => t.label.toLowerCase() === label.toLowerCase());
+  if (same && !(await confirmDialog("Replace template?", `There is already a template called "${same.label}". Replace it with this subject and message?`))) return;
+  const entry = { id: same ? same.id : "", label, subject: document.getElementById("emailSubject").value, body: document.getElementById("emailBody").value };
+  const templates = same ? list.map((t) => (t === same ? entry : t)) : [...list, entry];
+  try {
+    messageTemplates = await api("/api/message-templates", { method: "PUT", body: JSON.stringify({ templates, missed_text: emailMissedText() }) });
+    const saved = messageTemplates.templates.find((t) => t.label === label);
+    emailDraft.template = saved ? saved.id : emailDraft.template;
+    fillTemplatePicker();
+    renderTemplateEditor(true);
+    document.getElementById("emailSaveTemplateRow").hidden = true;
+    showBanner("emailBanner", `Saved as "${label}" under Start from, for the whole team.`, "success");
+  } catch (error) {
+    showBanner("emailBanner", error.message, "error");
+  }
 });
 
 async function copyText(text, what) {
@@ -4458,6 +4506,102 @@ document.getElementById("saveSettingsBtn").addEventListener("click", async () =>
   }
 });
 
+// ---- Message templates (Settings): the "Start from" list in the Email parents window ----
+
+let templatesDraft = null;   // the list being edited
+let templatesDirty = false;  // unsaved changes: a teammate's update doesn't wipe them
+
+function renderTemplateEditor(force) {
+  if (templatesDirty && !force) return;
+  const admin = isAdminNow();
+  templatesDraft = emailTemplates().filter((t) => t.id !== "blank").map((t) => ({ ...t }));
+  templatesDirty = false;
+  document.getElementById("missedTextSetting").value = emailMissedText();
+  document.getElementById("missedTextSetting").readOnly = !admin;
+  drawTemplateList();
+}
+
+function drawTemplateList(openIndex) {
+  const admin = isAdminNow();
+  const box = document.getElementById("templateList");
+  box.innerHTML = "";
+  templatesDraft.forEach((t, i) => {
+    const card = el("details", { class: "template-card" });
+    if (i === openIndex) card.open = true;
+    const summary = el("summary", {}, [el("b", { text: t.label || "New template" })]);
+    if (t.subject) summary.appendChild(el("span", { class: "muted", text: " \u2014 " + t.subject }));
+    if (t.id === "missed") summary.appendChild(el("span", { class: "template-tag", text: "used for Missed" }));
+    card.appendChild(summary);
+    const field = (labelText, node) => el("label", { class: "template-field" }, [el("span", { text: labelText }), node]);
+    const name = el("input", { type: "text", value: t.label });
+    const subject = el("input", { type: "text", value: t.subject });
+    const body = el("textarea", { class: "template-body" });
+    body.value = t.body;
+    [name, subject, body].forEach((input) => {
+      input.readOnly = !admin;
+      input.addEventListener("input", () => {
+        t.label = name.value; t.subject = subject.value; t.body = body.value;
+        templatesDirty = true;
+        summary.firstChild.textContent = t.label || "New template";
+      });
+    });
+    card.appendChild(field("Name (shown under Start from)", name));
+    card.appendChild(field("Subject", subject));
+    card.appendChild(field("Message", body));
+    const actions = el("div", { class: "template-actions admin-only" });
+    const move = (to) => {
+      const [item] = templatesDraft.splice(i, 1);
+      templatesDraft.splice(to, 0, item);
+      templatesDirty = true;
+      drawTemplateList(to);
+    };
+    const up = el("button", { class: "btn-secondary btn-small", type: "button", text: "\u2191 Move up" });
+    up.disabled = i === 0;
+    up.addEventListener("click", () => move(i - 1));
+    const down = el("button", { class: "btn-secondary btn-small", type: "button", text: "\u2193 Move down" });
+    down.disabled = i === templatesDraft.length - 1;
+    down.addEventListener("click", () => move(i + 1));
+    actions.appendChild(up);
+    actions.appendChild(down);
+    if (t.id !== "missed") {
+      const del = el("button", { class: "btn-danger btn-small", type: "button", text: "Delete template" });
+      del.addEventListener("click", async () => {
+        if (!(await confirmDialog("Delete template?", `Delete the "${t.label || "new"}" template? It is gone for everyone once you press Save templates.`))) return;
+        templatesDraft.splice(i, 1);
+        templatesDirty = true;
+        drawTemplateList();
+      });
+      actions.appendChild(del);
+    } else {
+      actions.appendChild(el("span", { class: "muted", text: "The Missed button uses this one for its email, so it can be changed but not deleted." }));
+    }
+    card.appendChild(actions);
+    box.appendChild(card);
+  });
+}
+
+document.getElementById("addTemplateBtn").addEventListener("click", () => {
+  templatesDraft.push({ id: "", label: "", subject: "", body: "Hi {parent},\n\n\n\nThank you!\n" });
+  templatesDirty = true;
+  drawTemplateList(templatesDraft.length - 1);
+});
+document.getElementById("missedTextSetting").addEventListener("input", () => { templatesDirty = true; });
+
+document.getElementById("saveTemplatesBtn").addEventListener("click", async () => {
+  hideBanner("templatesBanner");
+  try {
+    messageTemplates = await api("/api/message-templates", {
+      method: "PUT",
+      body: JSON.stringify({ templates: templatesDraft, missed_text: document.getElementById("missedTextSetting").value }),
+    });
+    emailMissed.text = "";
+    renderTemplateEditor(true);
+    showBanner("templatesBanner", "Templates saved. Everyone sees them under Start from in the Email parents window.", "success");
+  } catch (error) {
+    showBanner("templatesBanner", error.message, "error");
+  }
+});
+
 // ================================================================
 // INIT
 // ================================================================
@@ -4465,6 +4609,8 @@ document.getElementById("saveSettingsBtn").addEventListener("click", async () =>
 async function init() {
   settings = await api("/api/settings");
   renderSettingsForm();
+  try { messageTemplates = await api("/api/message-templates"); } catch (_) { messageTemplates = null; }
+  renderTemplateEditor();
   const current = document.querySelector(".tab-btn.active");
   showPage(current ? current.dataset.group : "ninjas");
 }
@@ -4482,6 +4628,7 @@ window.ninjaApplyRole = function () {
   document.body.classList.toggle("is-admin", admin);
   document.body.classList.toggle("is-staff", !admin);
   document.querySelectorAll("#settingsFields textarea").forEach((t) => { t.readOnly = !admin; });
+  document.querySelectorAll("#templateList input, #templateList textarea, #missedTextSetting").forEach((t) => { t.readOnly = !admin; });
   if (!admin && document.querySelector('.tab-btn[data-group="admin"].active')) showPage("ninjas");
 };
 window.ninjaApplyRole();
