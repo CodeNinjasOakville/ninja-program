@@ -987,3 +987,18 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .help-content mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
 .help-flash { box-shadow: 0 0 0 3px var(--accent); }
 .help-empty p { margin: 4px 0; }
+
+/* ---------- Email parents window ---------- */
+.modal textarea.email-body { height: 200px; font-family: inherit; font-size: 13px; }
+.email-mode { display: flex !important; gap: 8px; align-items: baseline; font-weight: 400 !important; margin: 4px 0; cursor: pointer; }
+.field .email-mode input { flex: 0 0 auto; width: auto; }
+.email-links { margin-top: 6px; }
+.email-batch { margin: 6px 0; }
+.email-open.opened { background: #e6f4ea; color: #1e6b34; border-color: #b7dfc2; }
+.email-family-list { max-height: 300px; margin-top: 6px; }
+.email-family { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid #f0f1f5; }
+.email-family:last-child { border-bottom: none; }
+.email-who { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; }
+.email-missing { margin-top: 10px; font-size: 12.5px; }
+.email-missing summary { cursor: pointer; color: #9a5b00; }
+.email-missing-row { padding: 2px 0; }

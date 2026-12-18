@@ -66,7 +66,7 @@ Buttons used less often, and buttons that delete a lot at once, live in the **Mo
 The **Ninjas** page lists everyone enrolled now. The search box finds Ninjas by name, parent, day, time, or by typing "AI" or "JR". Three views sit above the roster:
 
 - **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays.
-- **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags or delete them.
+- **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags, email their parents or delete them.
 - **JR Ninjas** — cards for every JR Ninja with their skills and notes.
 
 The count next to the views shows how many Ninjas are on the roster.
@@ -125,6 +125,24 @@ Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …)
 ### Delete the whole roster
 
 **More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm.
+
+### Emailing parents
+
+Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
+
+1. **Who** — pick **Ticked Ninjas** (the ones ticked in the List view), **Everyone shown** (what the search box found), **All active Ninjas** (everyone with a class), or **Everyone on** one day (for example to tell Monday families their class is cancelled). **Drop-in Ninjas** is a choice too. A parent with two Ninjas gets one email.
+2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures) or **Class cancelled**, or **Blank**. Change anything in [square brackets].
+3. Type the **Subject** and **Message**. These fill-ins are swapped for each family: **{parent}** = the parent's first name, **{ninja}** = their Ninja's first name, **{day}** = their class day. Outlook adds your signature.
+4. **How to send**:
+   - **One email to everyone** — one email with every parent in **Bcc**, so no parent sees another's address. Fill-ins become "Ninja families" and "your Ninja". Press **Open email in Outlook**. With many parents it is split into a few emails (**Open email 1 of 3** …): open and send each one.
+   - **One email to each parent** — each parent gets their own email, addressed to them, with their names filled in. Press **Open next** (or **Open email** beside a parent): it opens one email in a new tab. Send it, come back and press **Open next** again. Opened emails show **✓ Opened**.
+5. **Open in** — **work / school** Outlook (outlook.office.com), **personal** Outlook (outlook.live.com), or this computer's email app. The app remembers your choice on this computer.
+
+**Copy addresses** copies every parent's email address so you can paste them into Bcc yourself. **Copy message** copies the message text, in case Outlook cuts off a very long one.
+
+Ninjas with no parent email are listed at the bottom ("not included"). Click a name to open their page and add the parent's email with **Edit**.
+
+> Your message is kept while the app is open, so you can close the window, tick more Ninjas and come back.
 
 ### Printing totem tags and belt lists
 

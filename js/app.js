@@ -12,6 +12,7 @@ let editingLeadId = null;
 let editingBeltId = null;
 let activeView = "schedule";
 let activeRowsCache = [];
+let activeAllRowsCache = []; // the whole roster, whatever the search box says
 let beltsRowsCache = [];
 let rewardsRowsCache = [];
 
@@ -648,6 +649,9 @@ function renderActiveSchedule(rows, allRows) {
       generateTotemTagsByName(uniqueNames(dayRows.map((r) => r.name)), "activeImportBanner");
     });
     headRight.appendChild(dayTagBtn);
+    const dayEmailBtn = el("button", { class: "day-tag-btn", title: `Email the parents of everyone on ${day}`, text: "Email" });
+    dayEmailBtn.addEventListener("click", () => openEmailParents("day:" + day));
+    headRight.appendChild(dayEmailBtn);
     headRight.appendChild(el("span", { class: "day-count", text: String(dayRows.length) }));
     head.appendChild(headRight);
     col.appendChild(head);
@@ -867,6 +871,7 @@ async function loadActiveNinjas(options) {
   const rows = await api("/api/active-ninjas?q=" + encodeURIComponent(search));
   const allRows = search.trim() ? await api("/api/active-ninjas") : rows;
   activeRowsCache = rows;
+  activeAllRowsCache = allRows;
   const tbody = document.querySelector("#activeTable tbody");
   tbody.innerHTML = "";
 
@@ -1033,6 +1038,207 @@ document.getElementById("printBeltListActiveBtn").addEventListener("click", asyn
   } catch (error) {
     showBanner("activeImportBanner", error.message, "error");
   }
+});
+
+// ---- Email parents (opens ready-made emails in Outlook on the web; js/lib/parent_email.js) ----
+
+const EMAIL_OUTLOOK_KEY = "ninja.emailOutlook";
+const emailDraft = { subject: "", body: "", template: "blank" };
+const emailOpened = new Set(); // which emails were opened while the window is up ("✓ Opened")
+
+function emailDayOf(row) {
+  return isDropIn(row.day) ? DROP_IN : String(row.day || "").trim();
+}
+
+// The choices in "Who", with the class rows each one covers.
+function emailScopes() {
+  const all = activeAllRowsCache;
+  const scopes = [];
+  const people = (rows) => new Set(rows.map((r) => r.ninja_uid || personKey(r.name))).size;
+  const label = (text, rows) => `${text} (${plural(people(rows), "Ninja")})`;
+  const ticked = all.filter((r) => activeSelected.has(r.id));
+  if (ticked.length) scopes.push({ id: "ticked", label: label("Ticked Ninjas", ticked), rows: ticked });
+  const search = document.getElementById("activeSearch").value.trim();
+  if (search) scopes.push({ id: "shown", label: label(`Everyone shown for "${search}"`, activeRowsCache), rows: activeRowsCache });
+  scopes.push({ id: "all", label: label("All active Ninjas", all), rows: all });
+  const days = [...new Set(all.map(emailDayOf).filter(Boolean))].sort((a, b) => dayIndex(a) - dayIndex(b) || a.localeCompare(b));
+  days.forEach((day) => {
+    const rows = all.filter((r) => emailDayOf(r) === day);
+    scopes.push({ id: "day:" + day, label: label(day === DROP_IN ? "Drop-in Ninjas" : `Everyone on ${day}`, rows), rows, day });
+  });
+  return scopes;
+}
+
+function openEmailParents(preferred) {
+  const mail = window.ninjaParentEmail;
+  const scopes = emailScopes();
+  const who = document.getElementById("emailWho");
+  who.innerHTML = "";
+  scopes.forEach((sc) => who.appendChild(el("option", { value: sc.id, text: sc.label })));
+  const pick = preferred || (scopes.some((sc) => sc.id === "ticked") ? "ticked" : scopes.some((sc) => sc.id === "shown") ? "shown" : "all");
+  who.value = scopes.some((sc) => sc.id === pick) ? pick : "all";
+
+  const tmpl = document.getElementById("emailTemplate");
+  if (!tmpl.options.length) mail.TEMPLATES.forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
+  tmpl.value = emailDraft.template;
+  const outlook = document.getElementById("emailOutlook");
+  if (!outlook.options.length) {
+    Object.entries(mail.OUTLOOK_CHOICES).forEach(([id, c]) => outlook.appendChild(el("option", { value: id, text: c.label })));
+  }
+  let savedOutlook = "office";
+  try { savedOutlook = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
+  outlook.value = mail.OUTLOOK_CHOICES[savedOutlook] ? savedOutlook : "office";
+  document.getElementById("emailSubject").value = emailDraft.subject;
+  document.getElementById("emailBody").value = emailDraft.body;
+  emailOpened.clear();
+  hideBanner("emailBanner");
+  document.getElementById("emailModalOverlay").classList.add("open");
+  renderEmailLinks();
+}
+
+function emailState() {
+  const mail = window.ninjaParentEmail;
+  const scope = emailScopes().find((sc) => sc.id === document.getElementById("emailWho").value) || { rows: [] };
+  const { families, missing } = mail.emailRecipients(scope.rows);
+  return {
+    mail, scope, families, missing,
+    choice: document.getElementById("emailOutlook").value,
+    mode: (document.querySelector('input[name="emailMode"]:checked') || {}).value || "bcc",
+    text: { subject: document.getElementById("emailSubject").value, body: document.getElementById("emailBody").value, day: scope.day || "" },
+  };
+}
+
+// A link that opens the draft. Outlook opens in a new tab; the email app opens without one.
+function emailOpenLink(href, text, key, choice) {
+  const a = el("a", { class: "btn-primary btn-small email-open", href, text: emailOpened.has(key) ? "\u2713 Opened" : text });
+  if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
+  if (emailOpened.has(key)) a.classList.add("opened");
+  a.addEventListener("click", () => {
+    emailOpened.add(key);
+    a.textContent = "\u2713 Opened";
+    a.classList.add("opened");
+  });
+  return a;
+}
+
+function renderEmailLinks() {
+  const { mail, families, missing, choice, mode, text } = emailState();
+  const box = document.getElementById("emailLinks");
+  box.innerHTML = "";
+  const emailCount = families.reduce((n, f) => n + f.emails.length, 0);
+  const ninjaCount = families.reduce((n, f) => n + f.ninjas.length, 0);
+  document.getElementById("emailWhoSummary").textContent = families.length
+    ? `${plural(families.length, "family", "families")} to email (${plural(ninjaCount, "Ninja")}, ${plural(emailCount, "address", "addresses")}).`
+    : "Nobody here has a parent email yet.";
+
+  const missingBox = document.getElementById("emailMissingBox");
+  missingBox.style.display = missing.length ? "block" : "none";
+  document.getElementById("emailMissingSummary").textContent = `${plural(missing.length, "Ninja")} with no parent email - not included`;
+  const missingList = document.getElementById("emailMissingList");
+  missingList.innerHTML = "";
+  missing.forEach((m) => {
+    const row = el("div", { class: "email-missing-row" }, [ninjaLink(m.name, m.uid)]);
+    if (m.parentName) row.appendChild(el("span", { class: "muted", text: " parent: " + m.parentName }));
+    missingList.appendChild(row);
+  });
+  if (!families.length) return;
+
+  if (mode === "bcc") {
+    const batches = mail.groupEmailLinks(choice, families, text);
+    if (batches.length > 1) {
+      box.appendChild(el("p", { class: "muted", text: `That is a lot of parents for one email, so it is split into ${batches.length} emails. Open and send each one.` }));
+    }
+    batches.forEach((b, i) => {
+      const label = batches.length > 1 ? `Open email ${i + 1} of ${batches.length} (${b.emails.length} in Bcc)` : `Open email in Outlook (${b.emails.length} in Bcc)`;
+      box.appendChild(el("div", { class: "email-batch" }, [emailOpenLink(b.link, choice === "mailto" ? label.replace(" in Outlook", "") : label, "bcc" + i, choice)]));
+    });
+    if (batches.some((b) => b.link.length > mail.MAX_LINK_LENGTH)) {
+      box.appendChild(el("p", { class: "muted", text: "The message is very long. If Outlook cuts it off, press Copy message and paste it into the email." }));
+    }
+    return;
+  }
+
+  // One email per family, opened one at a time (browsers block opening many tabs at once).
+  const left = families.filter((f) => !emailOpened.has("f:" + f.key)).length;
+  const next = el("button", { class: "btn-primary btn-small", type: "button", text: left ? `Open next (${left} left)` : "All opened" });
+  if (!left) next.disabled = true;
+  next.addEventListener("click", () => {
+    const link = box.querySelector(".email-family .email-open:not(.opened)");
+    if (link) link.click();
+    renderEmailLinks();
+  });
+  box.appendChild(el("div", { class: "email-batch" }, [next,
+    el("span", { class: "muted", text: " Each opens one parent's email in a new tab. Send it, come back, press Open next." })]));
+  const list = el("div", { class: "review-list email-family-list" });
+  families.forEach((f) => {
+    const { link } = mail.familyEmailLink(choice, f, text);
+    const who = el("div", { class: "email-who" }, [
+      el("b", { text: f.parentName || f.emails[0] }),
+      el("span", { class: "muted", text: " " + f.emails.join(", ") }),
+      el("div", { class: "muted", text: f.ninjas.map((n) => n.name).join(", ") + (f.days.length ? " \u00b7 " + f.days.join(", ") : "") }),
+    ]);
+    const a = emailOpenLink(link, "Open email", "f:" + f.key, choice);
+    a.addEventListener("click", () => setTimeout(renderEmailLinks, 0));
+    list.appendChild(el("div", { class: "email-family" }, [who, a]));
+  });
+  box.appendChild(list);
+}
+
+function saveEmailDraft() {
+  emailDraft.subject = document.getElementById("emailSubject").value;
+  emailDraft.body = document.getElementById("emailBody").value;
+}
+
+document.getElementById("emailParentsBtn").addEventListener("click", () => openEmailParents());
+document.getElementById("emailModalClose").addEventListener("click", () => {
+  saveEmailDraft();
+  document.getElementById("emailModalOverlay").classList.remove("open");
+});
+["emailSubject", "emailBody"].forEach((id) => document.getElementById(id).addEventListener("input", () => {
+  saveEmailDraft();
+  renderEmailLinks();
+}));
+document.getElementById("emailWho").addEventListener("change", () => { emailOpened.clear(); renderEmailLinks(); });
+document.querySelectorAll('input[name="emailMode"]').forEach((r) => r.addEventListener("change", renderEmailLinks));
+document.getElementById("emailOutlook").addEventListener("change", (e) => {
+  try { localStorage.setItem(EMAIL_OUTLOOK_KEY, e.target.value); } catch (_) { /* storage blocked */ }
+  renderEmailLinks();
+});
+document.getElementById("emailTemplate").addEventListener("change", async (e) => {
+  const t = window.ninjaParentEmail.TEMPLATES.find((x) => x.id === e.target.value);
+  const typed = document.getElementById("emailSubject").value.trim() || document.getElementById("emailBody").value.trim();
+  if (typed && !(await confirmDialog("Replace your message?", `Replace the subject and message with "${t.label}"?`))) {
+    e.target.value = emailDraft.template;
+    return;
+  }
+  emailDraft.template = t.id;
+  document.getElementById("emailSubject").value = t.subject;
+  document.getElementById("emailBody").value = t.body;
+  saveEmailDraft();
+  renderEmailLinks();
+});
+// Clicking a Ninja with no parent email opens their page, so close this window first.
+document.getElementById("emailMissingList").addEventListener("click", (e) => {
+  if (e.target.closest(".name-link")) document.getElementById("emailModalOverlay").classList.remove("open");
+});
+
+async function copyText(text, what) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showBanner("emailBanner", `${what} copied - paste it into Outlook.`, "success");
+  } catch (_) {
+    showBanner("emailBanner", "This browser would not copy. Select the text and press Ctrl+C instead.", "error");
+  }
+}
+document.getElementById("emailCopyAddresses").addEventListener("click", () => {
+  const { families } = emailState();
+  const addresses = [...new Set(families.flatMap((f) => f.emails))];
+  if (!addresses.length) return showBanner("emailBanner", "There are no addresses to copy.", "error");
+  copyText(addresses.join("; "), plural(addresses.length, "address", "addresses"));
+});
+document.getElementById("emailCopyMessage").addEventListener("click", () => {
+  const { mail, text } = emailState();
+  copyText(mail.fillTemplate(text.body, null, { day: text.day }), "The message");
 });
 
 // ---- Import CSV (Active Ninjas) ----

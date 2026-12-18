@@ -145,6 +145,8 @@ const SYNONYMS = [
   ["pdf", "download", "printable"],
   ["drive", "folder", "folders", "google"],
   ["jr", "junior", "scratchjr"],
+  ["email", "emails", "emailing", "mail", "outlook", "newsletter", "bcc"],
+  ["holiday", "holidays", "christmas", "closure", "closed", "extend", "extension"],
 ];
 const SYNONYM_OF = new Map();
 SYNONYMS.forEach((group) => group.forEach((word) => SYNONYM_OF.set(word, group)));

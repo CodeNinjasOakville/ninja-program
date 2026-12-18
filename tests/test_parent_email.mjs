@@ -1,0 +1,66 @@
+// "Email parents" on the Ninjas page: one entry per family, names filled in, Outlook links.
+import { check, finish } from "./helpers.mjs";
+import {
+  splitEmails, joinNames, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
+  MAX_PER_EMAIL, MAX_LINK_LENGTH, TEMPLATES,
+} from "../js/lib/parent_email.js";
+
+const rows = [
+  { id: 1, name: "Mia Lee", ninja_uid: "n-mia-lee", day: "Monday", family_name: "Grace Lee", family_email: "Lee@X.com" },
+  { id: 2, name: "Mia Lee", ninja_uid: "n-mia-lee", day: "Wednesday", family_name: "Grace Lee", family_email: "lee@x.com" },
+  { id: 3, name: "Leo Lee", ninja_uid: "n-leo-lee", day: "Monday", family_name: "Grace Lee", family_email: "lee@x.com" },
+  { id: 4, name: "Sam Roy", ninja_uid: "n-sam-roy", day: "Tuesday", family_name: "Pat Roy", family_email: "pat@roy.ca; alex@roy.ca" },
+  { id: 5, name: "Ava Kim", ninja_uid: "n-ava-kim", day: "Monday", family_name: "Jo Kim", family_email: "" },
+  { id: 6, name: "Zed", ninja_uid: "", day: "Drop-in", family_name: "", family_email: "not an email" },
+];
+
+// ---- addresses
+check("splits several addresses and lowercases them", JSON.stringify(splitEmails("A@b.com; c@d.ca, <e@f.org>")) === '["a@b.com","c@d.ca","e@f.org"]');
+check("ignores text that is not an email", splitEmails("call mom").length === 0);
+check("joins names nicely", joinNames(["Mia"]) === "Mia" && joinNames(["Mia", "Leo"]) === "Mia and Leo" && joinNames(["A", "B", "C"]) === "A, B and C");
+
+// ---- who gets an email
+const { families, missing } = emailRecipients(rows);
+check("one email per family, not per class or per child", families.length === 2, families.map((f) => f.key));
+const lee = families.find((f) => f.parentName === "Grace Lee");
+check("a parent with two Ninjas is listed once with both", lee && lee.ninjas.map((n) => n.name).join(",") === "Leo Lee,Mia Lee");
+check("their class days are in week order", lee && lee.days.join(",") === "Monday,Wednesday", lee && lee.days);
+const roy = families.find((f) => f.parentName === "Pat Roy");
+check("both addresses in one email box are used", roy && roy.emails.join(",") === "pat@roy.ca,alex@roy.ca");
+check("Ninjas with no parent email are listed as missing", missing.map((m) => m.name).join(",") === "Ava Kim,Zed", missing);
+
+// ---- fill-ins
+const body = "Hi {parent}, {ninja} will miss their {day} class.";
+check("one parent: their names and days", fillTemplate(body, lee) === "Hi Grace, Leo and Mia will miss their Monday and Wednesday class.", fillTemplate(body, lee));
+check("one day chosen: that day, not all their days", fillTemplate(body, lee, { day: "Monday" }).includes("their Monday class"));
+check("everyone at once: general words", fillTemplate(body, null) === "Hi Ninja families, your Ninja will miss their regular class.", fillTemplate(body, null));
+check("fill-ins ignore case and spaces", fillTemplate("{ Parent }", lee) === "Grace");
+check("no parent name: 'there'", fillTemplate("Hi {parent}", { parentName: "", ninjas: [{ name: "Mia" }], days: [] }) === "Hi there");
+check("templates exist, blank first", TEMPLATES[0].id === "blank" && TEMPLATES.some((t) => /holiday/i.test(t.label)));
+
+// ---- Outlook links
+const office = composeLink("office", { to: ["a@b.com"], subject: "Hi & bye", body: "Line 1\nLine 2" });
+check("work Outlook link", office.startsWith("https://outlook.office.com/mail/deeplink/compose?to=a%40b.com&subject=Hi%20%26%20bye&body=Line%201%0ALine%202"), office);
+check("personal Outlook link", composeLink("live", { bcc: ["a@b.com", "c@d.com"] }).startsWith("https://outlook.live.com/mail/0/deeplink/compose?bcc=a%40b.com;c%40d.com"));
+const mailto = composeLink("mailto", { bcc: ["a@b.com"], subject: "S", body: "x\ny" });
+check("email app link", mailto === "mailto:?bcc=a%40b.com&subject=S&body=x%0D%0Ay", mailto);
+
+const group = groupEmailLinks("office", families, { subject: "Closed {day}", body, day: "Monday" });
+check("everyone at once: one email, all parents in Bcc, nobody in To", group.length === 1 && group[0].emails.length === 3
+  && group[0].link.includes("bcc=") && !group[0].link.includes("to="), group);
+check("everyone at once: general fill-ins", decodeURIComponent(group[0].link).includes("Hi Ninja families, your Ninja will miss their Monday class"));
+
+const many = Array.from({ length: 130 }, (_, i) => ({ emails: [`parent${i}@example.com`], parentName: "P", ninjas: [], days: [] }));
+const batches = groupEmailLinks("office", many, { subject: "S", body: "B" });
+check("many parents are split into several emails", batches.length === 3 && batches.every((b) => b.emails.length <= MAX_PER_EMAIL), batches.map((b) => b.emails.length));
+check("every parent is in exactly one batch", batches.flatMap((b) => b.emails).length === 130);
+check("each link stays short enough", batches.every((b) => b.link.length <= MAX_LINK_LENGTH));
+const longBody = "x".repeat(7000);
+const longBatches = groupEmailLinks("office", many.slice(0, 60), { subject: "S", body: longBody });
+check("a long message makes smaller batches", longBatches.length > 2, longBatches.map((b) => b.emails.length));
+
+const one = familyEmailLink("office", roy, { subject: "For {ninja}", body });
+check("one email per parent: addressed to them", one.link.includes("to=pat%40roy.ca;alex%40roy.ca") && !one.link.includes("bcc="), one.link);
+check("one email per parent: their names filled in", one.subject === "For Sam" && one.body.startsWith("Hi Pat, Sam will miss their Tuesday class"));
+
+finish("parent email");

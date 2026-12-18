@@ -17,6 +17,7 @@ import { Sync } from "./sync/sync.js";
 import { showLogin, showChoosePassword, showMessage, hideLogin } from "./sync/login.js";
 import { initAccountPanel } from "./sync/account_panel.js";
 import { initHelpPage } from "./help/help_page.js";
+import * as parentEmail from "./lib/parent_email.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./sync/config.js";
 
 // Don't run inside someone else's page (click-jacking). GitHub Pages can't send the header for this.
@@ -80,6 +81,7 @@ async function begin(client, sync, store) {
   onDataChanged(() => sync.request());
   window.ninjaApi = (method, path, body, file) => handleRequest(method, path, body, file);
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
+  window.ninjaParentEmail = parentEmail; // "Email parents" window on the Ninjas page (js/app.js)
 
   let leaving = false;
   async function signOut() {

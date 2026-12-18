@@ -147,6 +147,7 @@
         <span class="selection-count" id="activeSelectionCount"></span>
         <button class="btn-danger" id="deleteSelectedActiveBtn" style="display:none;">Delete Selected</button>
         <button class="btn-primary" id="addActiveBtn">+ Add a Ninja</button>
+        <button class="btn-secondary" id="emailParentsBtn" title="Write one email to the parents of the ticked Ninjas, a day, or everyone - opens in Outlook">&#9993; Email parents</button>
         <button class="btn-secondary" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days)">Import from MyStudio</button>
         <details class="menu">
           <summary class="btn-secondary">Print &#9662;</summary>
@@ -686,6 +687,60 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="beltMatchCancel">Later</button>
         <button class="btn-primary" id="beltMatchSubmit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Email parents (opens drafts in Outlook on the web) ============ -->
+  <div class="modal-overlay" id="emailModalOverlay">
+    <div class="modal wide">
+      <h2>Email parents</h2>
+      <p class="muted">Nothing is sent from here: each button opens a ready-made email in Outlook. Check it there and press
+        <b>Send</b>.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="emailWho">Who</label>
+          <select id="emailWho"></select>
+        </div>
+        <div class="field">
+          <label for="emailTemplate">Start from</label>
+          <select id="emailTemplate"></select>
+        </div>
+      </div>
+      <p class="muted" id="emailWhoSummary"></p>
+      <div class="field full">
+        <label for="emailSubject">Subject</label>
+        <input type="text" id="emailSubject">
+      </div>
+      <div class="field full">
+        <label for="emailBody">Message</label>
+        <div class="hint">Fill-ins: <b>{parent}</b> = parent's first name, <b>{ninja}</b> = their Ninja's first name,
+          <b>{day}</b> = their class day. Change anything in [square brackets]. Outlook adds your signature.</div>
+        <textarea id="emailBody" class="email-body"></textarea>
+      </div>
+      <div class="field full">
+        <label>How to send</label>
+        <label class="email-mode"><input type="radio" name="emailMode" value="bcc" checked>
+          <span><b>One email to everyone</b> - every parent in Bcc, so nobody sees the other addresses. Fill-ins become
+            "Ninja families" / "your Ninja".</span></label>
+        <label class="email-mode"><input type="radio" name="emailMode" value="each">
+          <span><b>One email to each parent</b> - addressed to them, with their own names filled in. Open them one by one.</span></label>
+      </div>
+      <div class="field full">
+        <label for="emailOutlook">Open in</label>
+        <select id="emailOutlook"></select>
+      </div>
+      <div class="banner" id="emailBanner"></div>
+      <div class="email-links" id="emailLinks"></div>
+      <details class="email-missing" id="emailMissingBox">
+        <summary id="emailMissingSummary"></summary>
+        <div class="muted">Add a parent email in their Edit window (click the name) to include them.</div>
+        <div id="emailMissingList"></div>
+      </details>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="emailCopyAddresses">Copy addresses</button>
+        <button class="btn-secondary" id="emailCopyMessage">Copy message</button>
+        <button class="btn-secondary" id="emailModalClose">Close</button>
       </div>
     </div>
   </div>
