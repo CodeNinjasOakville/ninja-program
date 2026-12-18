@@ -1,7 +1,7 @@
 // "Email parents" on the Ninjas page: one entry per family, names filled in, Outlook links.
 import { check, finish } from "./helpers.mjs";
 import {
-  splitEmails, joinNames, findBlanks, fillBlanks, niceDate, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
+  splitEmails, joinNames, findBlanks, fillBlanks, niceDate, splitPhones, familyRecipients, familyText, MISSED_TEXT, emailRecipients, fillTemplate, composeLink, groupEmailLinks, familyEmailLink,
   MAX_PER_EMAIL, MAX_LINK_LENGTH, TEMPLATES,
 } from "../js/lib/parent_email.js";
 
@@ -77,5 +77,27 @@ check("everyone at once: blanks filled in", filledGroup.body.includes("from Thur
 const filledOne = familyEmailLink("office", lee, { subject: holiday.subject, body: holiday.body, blanks });
 check("one email per parent: blanks and names filled in", filledOne.body.startsWith("Hi Grace,") && filledOne.body.includes("by one week")
   && decodeURIComponent(filledOne.link).includes("December 24"));
+
+// ---- Missed a class: a text per family (phone or not), email as the backup
+const missedRows = [
+  { id: 1, name: "Mia Lee", ninja_uid: "n-mia-lee", day: "Monday", time_slot: "4 PM", family_name: "Grace Lee", family_email: "lee@x.com", family_phone: "905-555-0101" },
+  { id: 3, name: "Leo Lee", ninja_uid: "n-leo-lee", day: "Monday", time_slot: "5 PM", family_name: "Grace Lee", family_email: "lee@x.com", family_phone: "(905) 555-0101" },
+  { id: 5, name: "Ava Kim", ninja_uid: "n-ava-kim", day: "Monday", time_slot: "4 PM", family_name: "Jo Kim", family_email: "", family_phone: "416 555 0199" },
+  { id: 7, name: "Max Oz", ninja_uid: "n-max-oz", day: "Monday", time_slot: "4 PM", family_name: "", family_email: "", family_phone: "" },
+];
+check("phone numbers: same digits count once", splitPhones("905-555-0101, (905) 555-0101; 416 555 0199").length === 2);
+const fams = familyRecipients(missedRows);
+check("families without an email are included (for texting)", fams.length === 3, fams.map((f) => f.key));
+const kim = fams.find((f) => f.parentName === "Jo Kim");
+check("a phone-only family has its number", kim && kim.phones[0] === "416 555 0199" && !kim.emails.length);
+const leeF = fams.find((f) => f.parentName === "Grace Lee");
+check("brothers and sisters: one text, both times", leeF && leeF.ninjas.length === 2 && leeF.times.join(",") === "4 PM,5 PM");
+const txt = familyText(kim, MISSED_TEXT, { day: "Monday", blanks: { "class date": niceDate("2026-12-14") } });
+check("missed-class text is filled in", txt.startsWith("Hi Jo, Ava was not at their Monday 4 PM class on Monday, December 14.") && !/[\[{]/.test(txt), txt);
+check("{time} disappears cleanly when there is none", fillTemplate("their {day} {time} class", null, { day: "Monday" }) === "their Monday class");
+const missedTpl = TEMPLATES.find((t) => t.id === "missed");
+const missedMail = familyEmailLink("office", leeF, { subject: missedTpl.subject, body: missedTpl.body, day: "Monday", blanks: { "class date": "Monday, December 14" } });
+check("missed-class email: addressed to the parent with names filled in", missedMail.subject === "Leo and Mia missed class on Monday, December 14"
+  && missedMail.body.includes("at their Monday 4 PM and 5 PM class"), missedMail.subject + " / " + missedMail.body);
 
 finish("parent email");

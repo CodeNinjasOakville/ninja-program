@@ -38,12 +38,27 @@ export const TEMPLATES = [
       "Sorry for the inconvenience, and thank you for understanding.\n",
   },
   {
+    id: "missed",
+    label: "Missed class (record for the parent)",
+    subject: "{ninja} missed class on [class date]",
+    body:
+      "Hi {parent},\n\n" +
+      "We missed {ninja} at their {day} {time} class on [class date]. We are letting you know so you have a record that they were not in class.\n\n" +
+      "If you would like to book a make-up class, just reply to this email and we will find a time that works.\n\n" +
+      "See you next time!\n",
+  },
+  {
     id: "general",
     label: "General note to parents",
     subject: "",
     body: "Hi {parent},\n\n\n\nThank you!\n",
   },
 ];
+
+/** The text message for a missed class (pasted into the CRM). Short, so it fits in one or two texts. */
+export const MISSED_TEXT =
+  "Hi {parent}, {ninja} was not at their {day} {time} class on [class date]. We're letting you know for your records. " +
+  "Reply here if you'd like to book a make-up class.";
 
 const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
@@ -67,76 +82,124 @@ export function joinNames(names) {
   return list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
 }
 
+// "4:30 PM - 5:30 PM" -> minutes since midnight, for putting class times in order.
+function timeOrder(slot) {
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(slot || "");
+  if (!m) return 99999;
+  let hour = parseInt(m[1], 10);
+  const meridiem = (m[3] || (/(am|pm)/i.exec(slot) || [])[1] || "").toLowerCase();
+  if (meridiem === "pm" && hour < 12) hour += 12;
+  if (meridiem === "am" && hour === 12) hour = 0;
+  return hour * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+}
+
 function dayOrder(day) {
   const i = WEEK.indexOf(String(day || "").trim().toLowerCase());
   return i < 0 ? 99 : i;
 }
 
-/**
- * Group class rows into one entry per family email (a parent with two Ninjas gets one email).
- * Returns { families: [{ key, emails, parentName, ninjas: [{name, uid}], days }], missing: [{name, uid, parentName}] }.
- * `missing` = Ninjas with no usable parent email, so staff can fix them.
- */
-export function emailRecipients(rows) {
-  const ninjas = new Map(); // one entry per Ninja, whatever number of classes
+/** Phone numbers in a parent's phone box, as typed, no repeats (by digits). */
+export function splitPhones(value) {
+  const out = [];
+  String(value || "").split(/[,;\/]+|\s{2,}/).forEach((part) => {
+    const p = part.trim();
+    const digits = p.replace(/\D/g, "");
+    if (digits.length >= 7 && !out.some((x) => x.replace(/\D/g, "") === digits)) out.push(p);
+  });
+  return out;
+}
+
+// One entry per Ninja (whatever number of classes), with their parent's details, days and times.
+function ninjasOf(rows) {
+  const ninjas = new Map();
   (rows || []).forEach((r) => {
     const key = r.ninja_uid || "name:" + nameKey(r.name);
     if (!key || key === "name:") return;
     let n = ninjas.get(key);
     if (!n) {
-      n = { name: String(r.name || "").trim(), uid: r.ninja_uid || "", parentName: "", emails: [], days: [] };
+      n = { key, name: String(r.name || "").trim(), uid: r.ninja_uid || "", parentName: "", emails: [], phones: [], days: [], times: [] };
       ninjas.set(key, n);
     }
     if (!n.parentName && r.family_name) n.parentName = String(r.family_name).trim();
     splitEmails(r.family_email).forEach((e) => { if (!n.emails.includes(e)) n.emails.push(e); });
+    splitPhones(r.family_phone).forEach((p) => { if (!n.phones.includes(p)) n.phones.push(p); });
     const day = String(r.day || "").trim();
     if (day && !n.days.includes(day)) n.days.push(day);
+    const time = String(r.time_slot || "").trim();
+    if (time && !n.times.includes(time)) n.times.push(time);
   });
+  return [...ninjas.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
+// Ninjas of the same family (same key) become one entry.
+function groupFamilies(ninjas, keyOf) {
   const families = new Map();
-  const missing = [];
-  [...ninjas.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach((n) => {
-    if (!n.emails.length) {
-      missing.push({ name: n.name, uid: n.uid, parentName: n.parentName });
-      return;
-    }
-    const key = n.emails.slice().sort().join(";");
+  ninjas.forEach((n) => {
+    const key = keyOf(n);
     let f = families.get(key);
     if (!f) {
-      f = { key, emails: n.emails.slice(), parentName: n.parentName, ninjas: [], days: [] };
+      f = { key, emails: [], phones: [], parentName: "", ninjas: [], days: [], times: [] };
       families.set(key, f);
     }
     if (!f.parentName) f.parentName = n.parentName;
     f.ninjas.push({ name: n.name, uid: n.uid });
-    n.days.forEach((d) => { if (!f.days.includes(d)) f.days.push(d); });
+    ["emails", "phones", "days", "times"].forEach((k) => n[k].forEach((v) => { if (!f[k].includes(v)) f[k].push(v); }));
   });
   const list = [...families.values()];
-  list.forEach((f) => f.days.sort((a, b) => dayOrder(a) - dayOrder(b) || a.localeCompare(b)));
-  list.sort((a, b) => (a.parentName || a.emails[0]).localeCompare(b.parentName || b.emails[0]));
-  return { families: list, missing };
+  list.forEach((f) => {
+    f.days.sort((a, b) => dayOrder(a) - dayOrder(b) || a.localeCompare(b));
+    f.times.sort((a, b) => timeOrder(a) - timeOrder(b) || a.localeCompare(b));
+  });
+  list.sort((a, b) => (a.parentName || a.emails[0] || a.ninjas[0].name).localeCompare(b.parentName || b.emails[0] || b.ninjas[0].name));
+  return list;
 }
 
 /**
- * Fill in {parent}, {ninja} and {day}. With a family: that parent's first name, their Ninjas'
- * first names, their class days (or `day` when the email is for one day). Without one (a single
- * email to everyone): "Ninja families", "your Ninja", and the day or "regular".
+ * Group class rows into one entry per family email (a parent with two Ninjas gets one email).
+ * Returns { families: [{ key, emails, phones, parentName, ninjas: [{name, uid}], days, times }], missing: [{name, uid, parentName}] }.
+ * `missing` = Ninjas with no usable parent email, so staff can fix them.
+ */
+export function emailRecipients(rows) {
+  const ninjas = ninjasOf(rows);
+  const missing = ninjas.filter((n) => !n.emails.length).map((n) => ({ name: n.name, uid: n.uid, parentName: n.parentName }));
+  const families = groupFamilies(ninjas.filter((n) => n.emails.length), (n) => n.emails.slice().sort().join(";"));
+  return { families, missing };
+}
+
+/**
+ * Every family, whether they have an email, a phone number, both or neither (for texting about a
+ * missed class). Same family = same email, else same phone number, else same parent name.
+ */
+export function familyRecipients(rows) {
+  return groupFamilies(ninjasOf(rows), (n) => (n.emails.length ? "e:" + n.emails.slice().sort().join(";")
+    : n.phones.length ? "p:" + n.phones.map((p) => p.replace(/\D/g, "")).sort().join(";")
+    : n.parentName ? "f:" + nameKey(n.parentName) : "n:" + n.key));
+}
+
+/**
+ * Fill in {parent}, {ninja}, {day} and {time}. With a family: that parent's first name, their Ninjas'
+ * first names, their class days (or `day` when the email is for one day) and class times. Without one
+ * (a single email to everyone): "Ninja families", "your Ninja", the day or "regular", and no time.
  */
 export function fillTemplate(text, family, options) {
   const day = (options && options.day) || "";
-  let parent, ninja, days;
+  let parent, ninja, days, times;
   if (family) {
     parent = firstWord(family.parentName) || "there";
     ninja = joinNames(family.ninjas.map((n) => firstWord(n.name))) || "your Ninja";
     days = day || joinNames(family.days) || "regular";
+    times = joinNames(family.times || []);
   } else {
     parent = "Ninja families";
     ninja = "your Ninja";
     days = day || "regular";
+    times = "";
   }
   return String(text || "")
     .replace(/\{\s*parent\s*\}/gi, parent)
     .replace(/\{\s*ninja\s*\}/gi, ninja)
-    .replace(/\{\s*day\s*\}/gi, days);
+    .replace(/\{\s*day\s*\}/gi, days)
+    .replace(/ ?\{\s*time\s*\}/gi, times ? " " + times : "");
 }
 
 /** The [square bracket] blanks in a message, in order, each once: "[first day]" -> "first day". */
@@ -212,6 +275,11 @@ export function groupEmailLinks(choice, families, { subject = "", body = "", day
   });
   if (current.length) batches.push(current);
   return batches.map((emails) => ({ emails, ...filled, link: composeLink(choice, { bcc: emails, ...filled }) }));
+}
+
+/** A text for one family, with their names and the blanks filled in. */
+export function familyText(family, text, { day = "", blanks = {} } = {}) {
+  return fillTemplate(fillBlanks(text, blanks), family, { day });
 }
 
 /** One personal email per family: { link, subject, body } with their names filled in. */

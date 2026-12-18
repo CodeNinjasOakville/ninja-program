@@ -1007,3 +1007,16 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .email-blank span { font-weight: 600; }
 .email-warning { color: #9a5b00; font-size: 12.5px; margin: 4px 0; }
 .email-steps { font-size: 12.5px; background: #eef2ff; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.email-missed { border: 1px solid #e3e6ee; border-radius: 8px; padding: 12px 14px 2px; margin-bottom: 14px; background: #fafbfe; }
+.email-missed-list { max-height: 220px; background: #fff; }
+.email-missed-slot { font-weight: 600; font-size: 12px; padding: 6px 10px 2px; color: var(--muted); background: #f6f7fb; }
+.email-missed-row { align-items: center; }
+.email-missed-row .person-name { flex: 0 0 160px; }
+.email-missed-empty { padding: 8px 10px; }
+.modal textarea.email-text { height: 80px; font-family: inherit; font-size: 13px; }
+.email-text-family { padding: 10px; border: 1px solid #e3e6ee; border-radius: 8px; margin-bottom: 8px; }
+.email-phone { font-weight: 600; }
+.email-text-preview { background: #f3f4f8; border-radius: 6px; padding: 7px 9px; margin: 6px 0; font-size: 12.5px; white-space: pre-wrap; user-select: all; }
+.email-text-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.btn-small.opened { background: #e6f4ea; color: #1e6b34; }
+.email-text-actions a.btn-secondary { border: 1px solid var(--border); border-radius: 6px; line-height: 1.5; }

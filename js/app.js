@@ -653,6 +653,9 @@ function renderActiveSchedule(rows, allRows) {
     const dayEmailBtn = el("button", { class: "day-tag-btn", title: `Email the parents of everyone on ${day}`, text: "Email" });
     dayEmailBtn.addEventListener("click", () => openEmailParents("day:" + day));
     headRight.appendChild(dayEmailBtn);
+    const dayMissedBtn = el("button", { class: "day-tag-btn", title: `Text or email the parents of Ninjas who missed a ${day} class`, text: "Missed" });
+    dayMissedBtn.addEventListener("click", () => openEmailParents("missed", day));
+    headRight.appendChild(dayMissedBtn);
     headRight.appendChild(el("span", { class: "day-count", text: String(dayRows.length) }));
     head.appendChild(headRight);
     col.appendChild(head);
@@ -1046,6 +1049,7 @@ document.getElementById("printBeltListActiveBtn").addEventListener("click", asyn
 
 const EMAIL_OUTLOOK_KEY = "ninja.emailOutlook";
 const emailDraft = { subject: "", body: "", template: "blank", blanks: {} }; // blanks: "first day" (lowercase) -> what was typed
+const emailMissed = { day: "", picked: new Set(), text: "" }; // the "missed a class" choice: class rows ticked
 const emailOpened = new Set(); // which emails were opened while the window is up ("✓ Opened")
 
 function emailDayOf(row) {
@@ -1063,7 +1067,9 @@ function emailScopes() {
   const search = document.getElementById("activeSearch").value.trim();
   if (search) scopes.push({ id: "shown", label: label(`Everyone shown for "${search}"`, activeRowsCache), rows: activeRowsCache });
   scopes.push({ id: "all", label: label("All active Ninjas", all), rows: all });
-  const days = [...new Set(all.map(emailDayOf).filter(Boolean))].sort((a, b) => dayIndex(a) - dayIndex(b) || a.localeCompare(b));
+  const days = emailRosterDays();
+  const missed = all.filter((r) => emailMissed.picked.has(r.id) && emailDayOf(r) === emailMissed.day);
+  scopes.push({ id: "missed", label: "Ninjas who missed a class (tick who)", rows: missed, day: emailMissed.day, missed: true });
   days.forEach((day) => {
     const rows = all.filter((r) => emailDayOf(r) === day);
     scopes.push({ id: "day:" + day, label: label(day === DROP_IN ? "Drop-in Ninjas" : `Everyone on ${day}`, rows), rows, day });
@@ -1071,7 +1077,52 @@ function emailScopes() {
   return scopes;
 }
 
-function openEmailParents(preferred) {
+function emailRosterDays() {
+  return [...new Set(activeAllRowsCache.map(emailDayOf).filter(Boolean))].sort((a, b) => dayIndex(a) - dayIndex(b) || a.localeCompare(b));
+}
+
+// The latest date that falls on `day` (today when today is that day), as yyyy-mm-dd.
+function lastDateOn(day) {
+  const names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  const want = names.indexOf(String(day || "").toLowerCase());
+  const d = new Date();
+  if (want >= 0) d.setDate(d.getDate() - ((d.getDay() - want + 7) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function setMissedDay(day) {
+  if (day !== emailMissed.day) emailMissed.picked.clear();
+  emailMissed.day = day;
+  document.getElementById("emailMissedDay").value = day;
+  emailDraft.blanks["class date"] = lastDateOn(day);
+  document.getElementById("emailMissedDate").value = emailDraft.blanks["class date"];
+}
+
+// The Ninjas in the chosen class day, by time, to tick who did not come.
+function renderMissedList() {
+  const list = document.getElementById("emailMissedList");
+  list.innerHTML = "";
+  const rows = activeAllRowsCache.filter((r) => emailDayOf(r) === emailMissed.day)
+    .sort((a, b) => timeSlotSortKey(a.time_slot) - timeSlotSortKey(b.time_slot) || a.name.localeCompare(b.name));
+  if (!rows.length) list.appendChild(el("div", { class: "muted email-missed-empty", text: "Nobody has a class that day." }));
+  let lastSlot = null;
+  rows.forEach((r) => {
+    const slot = String(r.time_slot || "").trim() || "No time set";
+    if (slot !== lastSlot) list.appendChild(el("div", { class: "email-missed-slot", text: slot }));
+    lastSlot = slot;
+    const box = el("input", { type: "checkbox" });
+    box.checked = emailMissed.picked.has(r.id);
+    box.addEventListener("change", () => {
+      if (box.checked) emailMissed.picked.add(r.id); else emailMissed.picked.delete(r.id);
+      renderEmailLinks();
+    });
+    const contact = r.family_phone || r.family_email ? [r.family_name, r.family_phone].filter(Boolean).join(" \u00b7 ") : "no parent phone or email";
+    list.appendChild(el("label", { class: "review-row email-missed-row" }, [box,
+      el("span", { class: "person-name", text: r.name }), el("span", { class: "muted", text: contact })]));
+  });
+}
+
+function openEmailParents(preferred, missedDay) {
   const mail = window.ninjaParentEmail;
   const scopes = emailScopes();
   const who = document.getElementById("emailWho");
@@ -1079,6 +1130,17 @@ function openEmailParents(preferred) {
   scopes.forEach((sc) => who.appendChild(el("option", { value: sc.id, text: sc.label })));
   const pick = preferred || (scopes.some((sc) => sc.id === "ticked") ? "ticked" : scopes.some((sc) => sc.id === "shown") ? "shown" : "all");
   who.value = scopes.some((sc) => sc.id === pick) ? pick : "all";
+  const dayPick = document.getElementById("emailMissedDay");
+  dayPick.innerHTML = "";
+  const days = emailRosterDays();
+  days.forEach((d) => dayPick.appendChild(el("option", { value: d, text: d })));
+  const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  const wantDay = missedDay || (days.includes(emailMissed.day) ? emailMissed.day : days.includes(todayName) ? todayName : days[0] || "");
+  if (wantDay !== emailMissed.day || !emailDraft.blanks["class date"]) setMissedDay(wantDay);
+  else dayPick.value = wantDay;
+  document.getElementById("emailMissedDate").value = emailDraft.blanks["class date"] || "";
+  if (!emailMissed.text) emailMissed.text = mail.MISSED_TEXT;
+  document.getElementById("emailText").value = emailMissed.text;
 
   const tmpl = document.getElementById("emailTemplate");
   if (!tmpl.options.length) mail.TEMPLATES.forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
@@ -1092,10 +1154,32 @@ function openEmailParents(preferred) {
   outlook.value = mail.OUTLOOK_CHOICES[savedOutlook] ? savedOutlook : "office";
   document.getElementById("emailSubject").value = emailDraft.subject;
   document.getElementById("emailBody").value = emailDraft.body;
-  renderEmailBlanks();
   emailOpened.clear();
   hideBanner("emailBanner");
   document.getElementById("emailModalOverlay").classList.add("open");
+  applyEmailScope();
+}
+
+// Show the parts of the window that fit "Who": the missed-class list and text, or the Bcc / each choice.
+function applyEmailScope() {
+  const missed = document.getElementById("emailWho").value === "missed";
+  document.getElementById("emailMissedBox").style.display = missed ? "block" : "none";
+  document.getElementById("emailModeField").style.display = missed ? "none" : "block";
+  document.getElementById("emailSubjectLabel").textContent = missed ? "Email subject (for parents you press Email for)" : "Subject";
+  if (missed) {
+    // Start from the missed-class email unless something of their own is typed.
+    const t = window.ninjaParentEmail.TEMPLATES.find((x) => x.id === "missed");
+    const own = emailDraft.body.trim() && !window.ninjaParentEmail.TEMPLATES.some((x) => x.body === emailDraft.body);
+    if (!own && emailDraft.template !== "missed") {
+      emailDraft.template = "missed";
+      document.getElementById("emailTemplate").value = "missed";
+      document.getElementById("emailSubject").value = t.subject;
+      document.getElementById("emailBody").value = t.body;
+      saveEmailDraft();
+    }
+    renderMissedList();
+  }
+  renderEmailBlanks();
   renderEmailLinks();
 }
 
@@ -1117,8 +1201,14 @@ function emailState() {
 // A blank about a day or date ("[first day]", "[date]") gets a date picker; the rest a text box.
 const emailBlankIsDate = (label) => /\b(day|date)\b/i.test(label);
 
+function emailIsMissed() {
+  return document.getElementById("emailWho").value === "missed";
+}
+
 function emailBlankLabels() {
-  return window.ninjaParentEmail.findBlanks(document.getElementById("emailSubject").value, document.getElementById("emailBody").value);
+  const texts = [document.getElementById("emailSubject").value, document.getElementById("emailBody").value];
+  if (emailIsMissed()) texts.unshift(document.getElementById("emailText").value);
+  return window.ninjaParentEmail.findBlanks(...texts);
 }
 
 // What goes into each blank: dates written out ("Thursday, December 24").
@@ -1134,7 +1224,8 @@ function emailBlankValues() {
 // One box per [square bracket] in the subject / message. Rebuilt only when the list of blanks changes,
 // so typing in a box keeps its place.
 function renderEmailBlanks() {
-  const labels = emailBlankLabels();
+  // The missed-class date has its own box at the top.
+  const labels = emailBlankLabels().filter((l) => !(emailIsMissed() && l.toLowerCase() === "class date"));
   const box = document.getElementById("emailBlanks");
   const shown = [...box.querySelectorAll("input")].map((i) => i.dataset.label).join("\n");
   document.getElementById("emailBlanksField").style.display = labels.length ? "block" : "none";
@@ -1179,6 +1270,9 @@ function renderEmailLinks() {
   const { mail, families, missing, choice, mode, text } = emailState();
   const box = document.getElementById("emailLinks");
   box.innerHTML = "";
+  const missedBox = document.getElementById("emailMissedLinks");
+  missedBox.innerHTML = "";
+  if (emailIsMissed()) return renderMissedLinks(missedBox);
   const emailCount = families.reduce((n, f) => n + f.emails.length, 0);
   const ninjaCount = families.reduce((n, f) => n + f.ninjas.length, 0);
   document.getElementById("emailWhoSummary").textContent = families.length
@@ -1254,6 +1348,60 @@ function renderEmailLinks() {
   box.appendChild(list);
 }
 
+// Missed a class: one text per family to paste into the CRM (phone number shown), with email as the backup.
+function renderMissedLinks(box) {
+  const { mail, scope, choice, text } = emailState();
+  document.getElementById("emailMissingBox").style.display = "none";
+  const families = mail.familyRecipients(scope.rows);
+  document.getElementById("emailWhoSummary").textContent = families.length
+    ? `${plural(families.length, "parent")} to let know.`
+    : "Tick the Ninjas who did not come.";
+  if (!families.length) return;
+  const unfilled = Object.entries(text.blanks).filter(([, v]) => !String(v).trim()).map(([k]) => k);
+  if (unfilled.length) box.appendChild(el("p", { class: "email-warning", text: `Still to fill in: ${unfilled.join(", ")}.` }));
+  box.appendChild(el("p", { class: "email-steps", text: "For each parent: press Copy text, open their conversation in the CRM (Copy number helps you find it), paste and send. No phone number? Use Email instead." }));
+  const message = document.getElementById("emailText").value;
+  const list = el("div", { class: "email-family-list" });
+  families.forEach((f) => {
+    const sms = mail.familyText(f, message, text);
+    const head = el("div", { class: "email-who" }, [
+      el("b", { text: f.parentName || f.ninjas.map((n) => n.name).join(", ") }),
+      f.phones.length ? el("span", { class: "email-phone", text: " " + f.phones.join(", ") }) : el("span", { class: "email-warning", text: " no phone number" }),
+      el("div", { class: "muted", text: f.ninjas.map((n) => n.name).join(", ") + (f.times.length ? " \u00b7 " + f.times.join(", ") : "") }),
+    ]);
+    const preview = el("div", { class: "email-text-preview", text: sms });
+    const buttons = el("div", { class: "email-text-actions" });
+    const copied = emailOpened.has("t:" + f.key);
+    const copyBtn = el("button", { class: "btn-primary btn-small" + (copied ? " opened" : ""), type: "button", text: copied ? "\u2713 Copied" : "Copy text" });
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(sms);
+        emailOpened.add("t:" + f.key);
+        copyBtn.textContent = "\u2713 Copied";
+        copyBtn.classList.add("opened");
+        showBanner("emailBanner", `Text for ${f.parentName || "this parent"} copied. Paste it into their conversation in the CRM.`, "success");
+      } catch (_) {
+        showBanner("emailBanner", "This browser would not copy. Select the text in the grey box and press Ctrl+C instead.", "error");
+      }
+    });
+    buttons.appendChild(copyBtn);
+    if (f.phones.length) {
+      const numBtn = el("button", { class: "btn-secondary btn-small", type: "button", text: "Copy number" });
+      numBtn.addEventListener("click", () => copyText(f.phones[0], "The phone number"));
+      buttons.appendChild(numBtn);
+    }
+    if (f.emails.length) {
+      const { link } = mail.familyEmailLink(choice, f, text);
+      const a = emailOpenLink(link, "Email", "e:" + f.key, choice);
+      a.className = "btn-secondary btn-small email-open" + (emailOpened.has("e:" + f.key) ? " opened" : "");
+      buttons.appendChild(a);
+    }
+    if (!f.phones.length && !f.emails.length) buttons.appendChild(el("span", { class: "email-warning", text: "No phone or email - add them in their Edit window." }));
+    list.appendChild(el("div", { class: "email-text-family" }, [head, preview, buttons]));
+  });
+  box.appendChild(list);
+}
+
 function saveEmailDraft() {
   emailDraft.subject = document.getElementById("emailSubject").value;
   emailDraft.body = document.getElementById("emailBody").value;
@@ -1269,7 +1417,22 @@ document.getElementById("emailModalClose").addEventListener("click", () => {
   renderEmailBlanks();
   renderEmailLinks();
 }));
-document.getElementById("emailWho").addEventListener("change", () => { emailOpened.clear(); renderEmailLinks(); });
+document.getElementById("emailWho").addEventListener("change", () => { emailOpened.clear(); applyEmailScope(); });
+document.getElementById("emailMissedDay").addEventListener("change", (e) => {
+  setMissedDay(e.target.value);
+  emailOpened.clear();
+  renderMissedList();
+  renderEmailLinks();
+});
+document.getElementById("emailMissedDate").addEventListener("input", (e) => {
+  emailDraft.blanks["class date"] = e.target.value;
+  renderEmailLinks();
+});
+document.getElementById("emailText").addEventListener("input", (e) => {
+  emailMissed.text = e.target.value;
+  renderEmailBlanks();
+  renderEmailLinks();
+});
 document.querySelectorAll('input[name="emailMode"]').forEach((r) => r.addEventListener("change", renderEmailLinks));
 document.getElementById("emailOutlook").addEventListener("change", (e) => {
   try { localStorage.setItem(EMAIL_OUTLOOK_KEY, e.target.value); } catch (_) { /* storage blocked */ }

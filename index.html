@@ -718,14 +718,37 @@
         </div>
       </div>
       <p class="muted" id="emailWhoSummary"></p>
+      <div class="email-missed" id="emailMissedBox">
+        <div class="form-grid">
+          <div class="field">
+            <label for="emailMissedDay">Which class</label>
+            <select id="emailMissedDay"></select>
+          </div>
+          <div class="field">
+            <label for="emailMissedDate">Class date</label>
+            <input type="date" id="emailMissedDate">
+          </div>
+        </div>
+        <div class="field full">
+          <label>Who did not come</label>
+          <div class="hint">Tick each Ninja who missed the class.</div>
+          <div class="review-list email-missed-list" id="emailMissedList"></div>
+        </div>
+        <div class="field full">
+          <label for="emailText">Text message (to paste into the CRM)</label>
+          <div class="hint">Same fill-ins as the email: {parent}, {ninja}, {day}, {time}. Each parent below gets their own copy.</div>
+          <textarea id="emailText" class="email-text"></textarea>
+        </div>
+        <div class="email-links" id="emailMissedLinks"></div>
+      </div>
       <div class="field full">
-        <label for="emailSubject">Subject</label>
+        <label for="emailSubject" id="emailSubjectLabel">Subject</label>
         <input type="text" id="emailSubject">
       </div>
       <div class="field full">
         <label for="emailBody">Message</label>
         <div class="hint">Fill-ins: <b>{parent}</b> = parent's first name, <b>{ninja}</b> = their Ninja's first name,
-          <b>{day}</b> = their class day. Change anything in [square brackets]. Outlook adds your signature.</div>
+          <b>{day}</b> = their class day, <b>{time}</b> = their class time. Change anything in [square brackets]. Outlook adds your signature.</div>
         <textarea id="emailBody" class="email-body"></textarea>
       </div>
       <div class="field full" id="emailBlanksField">
@@ -733,7 +756,7 @@
         <div class="hint">Each [square bracket] in the subject or message gets a box here. What you type replaces it in every email.</div>
         <div class="email-blanks" id="emailBlanks"></div>
       </div>
-      <div class="field full">
+      <div class="field full" id="emailModeField">
         <label>How to send</label>
         <label class="email-mode"><input type="radio" name="emailMode" value="bcc" checked>
           <span><b>One email to everyone</b> - every parent in Bcc, so nobody sees the other addresses. Fill-ins become

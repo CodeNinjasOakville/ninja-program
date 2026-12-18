@@ -145,11 +145,11 @@ Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …)
 
 ### Emailing parents
 
-Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
+Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. (For a Ninja who missed a class, see Letting parents know about a missed class.) Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
 
 1. **Who** — pick **Ticked Ninjas** (the ones ticked in the List view), **Everyone shown** (what the search box found), **All active Ninjas** (everyone with a class), or **Everyone on** one day (for example to tell Monday families their class is cancelled). **Drop-in Ninjas** is a choice too. A parent with two Ninjas gets one email.
-2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures) or **Class cancelled**, or **Blank**.
-3. Type the **Subject** and **Message**. These fill-ins are swapped for each family: **{parent}** = the parent's first name, **{ninja}** = their Ninja's first name, **{day}** = their class day. Outlook adds your signature.
+2. **Start from** — a ready-made message, such as **Holiday closure - membership extended** (for Christmas and other closures), **Class cancelled** or **Missed class**, or **Blank**.
+3. Type the **Subject** and **Message**. These fill-ins are swapped for each family: **{parent}** = the parent's first name, **{ninja}** = their Ninja's first name, **{day}** = their class day, **{time}** = their class time. Outlook adds your signature.
 4. **Fill in the blanks** — every [square bracket] in the subject or message, such as [first day], [last day] or [how long], gets a box. Days and dates get a calendar to pick from and are written out ("Thursday, December 24"). What you type goes into every email. Any blank left empty is listed under "Still to fill in".
 5. **How to send**:
    - **One email to everyone** — one email with every parent in **Bcc**, so no parent sees another's address. Fill-ins become "Ninja families" and "your Ninja". Press **Open email in Outlook**: the email opens with the subject and message, and the parents' addresses are copied for you. In Outlook click **Bcc**, press **Ctrl+V** to paste them, then **Send**. With many parents it is split into a few emails (**Open email 1 of 3** …): open, paste and send each one.
@@ -161,6 +161,21 @@ Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the t
 Ninjas with no parent email are listed at the bottom ("not included"). Click a name to open their page and add the parent's email with **Edit**.
 
 > Your message is kept while the app is open, so you can close the window, tick more Ninjas and come back.
+
+### Letting parents know about a missed class
+
+When a Ninja does not come to class, send their parent a short message so they have it in writing. Texting through the CRM comes first; email is there for parents with no phone number.
+
+1. On the Schedule, press **Missed** at the top of the day (or press **✉ Email parents** and pick **Ninjas who missed a class** under **Who**).
+2. Check **Which class** (the day) and **Class date**. The date starts on the most recent date for that day, today if the class is today.
+3. Under **Who did not come**, tick each Ninja who missed the class. They are listed by class time with their parent's phone number.
+4. Check the **Text message**. {parent}, {ninja}, {day} and {time} are filled in for each parent, so one text works for everyone.
+5. Each parent then gets a card with their phone number and their own copy of the text:
+   - **Copy text** copies their message. Open their conversation in the CRM, paste it and send. The button turns to **✓ Copied**.
+   - **Copy number** copies the phone number, to help you find them in the CRM.
+   - **Email** opens the missed-class email to that parent in Outlook instead (when they have an email). The **Email subject** and **Message** further down are used for it.
+
+A parent with two Ninjas who both missed gets one message naming both. A Ninja with no parent phone or email is flagged so you can add the details in their Edit window.
 
 ### Printing totem tags and belt lists
 
