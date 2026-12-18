@@ -134,7 +134,7 @@ input[type="file"] { font-size: 13px; max-width: 100%; }
 /* Admin-only buttons are hidden for regular accounts; they see a short "Only an admin can..." note instead.
    (The shared database refuses these changes too, so this is only about not offering them.) */
 body:not(.is-admin) .admin-only { display: none !important; }
-body:not(.is-staff) .staff-note { display: none !important; }
+body:not(.is-staff) .staff-note, body:not(.is-staff) .staff-page-intro { display: none !important; }
 .staff-note { color: var(--muted); font-size: 13px; font-style: italic; margin: 6px 0 10px; }
 .menu-note { display: block; padding: 6px 12px; font-size: 12px; margin: 0; }
 #settingsFields textarea[readonly] { background: #f6f6f6; color: #555; }

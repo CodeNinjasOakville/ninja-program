@@ -1,7 +1,7 @@
 // Who is signed in: an admin or a regular account (and whether an admin locked them).
 //
-// The real rules are in the shared database (supabase/schema.sql: guard_admin_only, guard_roster,
-// is_member), so they hold even if someone gets around this app. This file only lets the screens
+// The real rules are in the shared database (supabase/schema.sql: guard_admin_only, is_member,
+// the policies on leads and lead_messages), so they hold even if someone gets around this app. This file only lets the screens
 // and routes say "Only an admin can..." straight away instead of waiting for the server to refuse.
 // The profile is read from the server at sign-in and on every sync (js/sync/sync.js), so a change
 // made on the Admin page reaches everyone within a few seconds.

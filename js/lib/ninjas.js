@@ -144,8 +144,10 @@ const NAMED_SHEETS = ["active_ninjas", "belt_entries", "receipts", "jr_notes", "
  *  - Belts / rewards / JR notes / print queue rows with no link are linked when exactly one Ninja has that name;
  *    linked rows carry the Ninja's current name.
  *  - Leads are linked to the Ninja they became (same name, or same family email/phone + first name).
+ * recordsToo = false (regular accounts) leaves classes, Ninja records and leads alone: only admins may
+ * change those, and an admin's browser keeps them linked.
  */
-export function linkEverything(conn) {
+export function linkEverything(conn, { recordsToo = true } = {}) {
   const ninjas = conn.all("SELECT * FROM ninjas ORDER BY created_at, uid");
   const byUid = new Map(ninjas.map((n) => [n.uid, n]));
   const byKey = new Map(); // nameKey -> Ninja, or null when two Ninjas share the name
@@ -156,7 +158,7 @@ export function linkEverything(conn) {
   ninjas.forEach(remember);
 
   // 1. Classes
-  const classes = conn.all("SELECT id, name, belt, ninja_uid FROM active_ninjas ORDER BY id");
+  const classes = recordsToo ? conn.all("SELECT id, name, belt, ninja_uid FROM active_ninjas ORDER BY id") : [];
   for (const row of classes) {
     let n = byUid.get(row.ninja_uid);
     if (!n) {
@@ -195,6 +197,7 @@ export function linkEverything(conn) {
   }
 
   // 3. Leads
+  if (!recordsToo) return;
   const leads = conn.all("SELECT id, ninja_name, email, phone_number FROM leads WHERE ninja_uid IS NULL OR ninja_uid = ''");
   if (leads.length) {
     const families = new Map(conn.all("SELECT * FROM families").map((f) => [f.uid, f]));

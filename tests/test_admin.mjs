@@ -13,6 +13,7 @@ import { SupabaseClient, memoryStore } from "../js/sync/supabase.js";
 import { setProfile, isAdmin, getProfile } from "../js/core/role.js";
 import { loadTeam, setMember, loadActivity, restoreRow, canRestore, describeChange } from "../js/sync/admin_data.js";
 import { createMockSupabase } from "./mock_supabase.mjs";
+import { todayISO } from "../js/lib/util.js";
 
 const mock = createMockSupabase({ roles: { "a@example.com": "admin", "b@example.com": "staff" } });
 let fakeNow = Date.parse("2026-10-09T12:00:00Z");
@@ -52,89 +53,160 @@ check("A is an admin", (as(A), isAdmin()) && A.sync.profile.role === "admin");
 check("B is a regular account", (as(B), !isAdmin()) && getProfile().role === "staff" && B.sync.profile.email === "b@example.com");
 
 // ---- shared data to work on
-await api(A, "POST", "/api/leads", { ninja_name: "Lead One", parent_name: "Pat" });
-await api(A, "POST", "/api/leads", { ninja_name: "Lead Two" });
-await api(A, "POST", "/api/active-ninjas/person", { name: "Mia Lee", sessions: [{ day: "Monday", time_slot: "4:00" }, { day: "Tuesday", time_slot: "4:00" }] });
+const dayFrom = (n) => { const [y, m, d] = todayISO().split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+await api(A, "POST", "/api/leads", { ninja_name: "Lead One", parent_name: "Pat", email: "pat@example.com", phone_number: "905-555-0101", gbs_date: dayFrom(3) });
+await api(A, "POST", "/api/leads", { ninja_name: "Lead Two", gbs_date: todayISO() });
+await api(A, "POST", "/api/leads", { ninja_name: "Past Lead", gbs_date: dayFrom(-1) });
+await api(A, "POST", "/api/leads", { ninja_name: "Undated Lead" });
+await api(A, "POST", "/api/active-ninjas/person", { name: "Mia Lee", belt: "White", family: { name: "Kim Lee", email: "kim@example.com", phone: "905-555-0102" },
+  sessions: [{ day: "Monday", time_slot: "4:00", is_jr: true }, { day: "Tuesday", time_slot: "4:00" }] });
 await api(A, "POST", "/api/active-ninjas/person", { name: "Bo King", sessions: [{ day: "Wednesday", time_slot: "5:00" }] });
 await api(A, "PUT", "/api/drive-folders", { folders: [{ name: "Gold belts", url: "https://drive.google.com/drive/folders/abc" }] });
+await sync(A);
+// A new inquiry and a message, as the email function adds them.
+const stamp = { created_at: "2026-10-09 12:00:00", updated_at: "2026-10-09T12:00:10.000Z", deleted: false };
+mock.tables.leads.push({ ...mock.tables.leads[0], id: 900, entry_number: 900, ninja_name: "New Inquiry", inquiry_status: "new", ...stamp });
+mock.tables.lead_messages.push({ id: 900, from_name: "Pat", body: "Can we move?", status: "new", received: null, reply_link: null, original: null, email_message_id: null, ...stamp });
 await sync(A); await sync(B);
-check("B received A's data", local(B, "SELECT * FROM leads").length === 2 && local(B, "SELECT * FROM active_ninjas").length === 3);
+const names = (p) => local(p, "SELECT ninja_name FROM leads ORDER BY ninja_name").map((r) => r.ninja_name).join();
+
+// ---- what a regular account gets
+check("A has every lead and the message", names(A) === "Lead One,Lead Two,New Inquiry,Past Lead,Undated Lead" && local(A, "SELECT * FROM lead_messages").length === 1, names(A));
+check("B's browser is only ever sent upcoming GBS", names(B) === "Lead One,Lead Two", names(B));
+check("...and no messages from families", local(B, "SELECT * FROM lead_messages").length === 0);
+check("B has the whole schedule", local(B, "SELECT * FROM active_ninjas").length === 3);
+const bLeads = await api(B, "GET", "/api/leads?sort=gbs");
+check("B sees the parent's phone but not their email", bLeads.length === 2 && bLeads.some((l) => l.phone_number === "905-555-0101") && bLeads.every((l) => l.email === ""), bLeads);
+const bRoster = await api(B, "GET", "/api/active-ninjas");
+const mia = local(B, "SELECT uid FROM ninjas WHERE name = 'Mia Lee'")[0].uid;
+const bPage = await api(B, "GET", `/api/ninjas/${mia}`);
+check("same on the schedule and a Ninja's page", bRoster.some((r) => r.family_phone === "905-555-0102") && bRoster.every((r) => !r.family_email) &&
+  bPage.family.phone === "905-555-0102" && bPage.family.email === "", bPage.family);
+check("A still sees emails", (await api(A, "GET", `/api/ninjas/${mia}`)).family.email === "kim@example.com" && (await api(A, "GET", "/api/leads")).some((l) => l.email === "pat@example.com"));
+
+// ---- a GBS stops being upcoming, and a new one appears
+const leadTwo = local(A, "SELECT * FROM leads WHERE ninja_name = 'Lead Two'")[0];
+const undated = local(A, "SELECT * FROM leads WHERE ninja_name = 'Undated Lead'")[0];
+await api(A, "PUT", `/api/leads/${leadTwo.id}`, { gbs_date: dayFrom(-2) });
+await api(A, "PUT", `/api/leads/${undated.id}`, { gbs_date: dayFrom(5) });
+await sync(A); await sync(B);
+check("a GBS moved to the past leaves B's copy; a newly booked one arrives", names(B) === "Lead One,Undated Lead", names(B));
+await api(A, "PUT", `/api/leads/${leadTwo.id}`, { gbs_date: todayISO() });
+await api(A, "PUT", `/api/leads/${undated.id}`, { gbs_date: "" });
+await sync(A); await sync(B);
+check("...and back again", names(B) === "Lead One,Lead Two", names(B));
+as(B); conn.run("UPDATE leads SET gbs_date = ? WHERE ninja_name = 'Lead Two'", [dayFrom(-1)]); takeDirty();
+check("a GBS that passed since the last sync isn't shown", (await api(B, "GET", "/api/leads?sort=gbs")).map((l) => l.ninja_name).join() === "Lead One");
+await sync(B);
+check("a lead changed around the app is put back", local(B, "SELECT gbs_date FROM leads WHERE ninja_name = 'Lead Two'")[0].gbs_date === todayISO() &&
+  server("leads").find((r) => r.ninja_name === "Lead Two").gbs_date === todayISO());
 
 // ---- regular work still works for B
-await api(B, "POST", "/api/leads", { ninja_name: "Lead From B" });
-const mia = local(B, "SELECT uid FROM ninjas WHERE name = 'Mia Lee'")[0].uid;
 const miaClasses = local(B, "SELECT id FROM active_ninjas WHERE ninja_uid = ? ORDER BY day", [mia]);
 await api(B, "POST", "/api/jr-notes", { name: "Mia Lee", note: "Working on loops", author: "B" });
-await api(B, "POST", "/api/active-ninjas/person", { uid: mia, name: "Mia Lee", sessions: [{ id: miaClasses[0].id, day: "Monday", time_slot: "4:00" }, { day: "Friday", time_slot: "4:00" }] });
+await api(B, "POST", "/api/belts", { name: "Mia Lee", old_belt: "White", new_belt: "Yellow" });
+await api(B, "POST", "/api/rewards/give", { name: "Mia Lee", ninja_bucks: 1 }).catch(() => {});
 await sync(B);
-check("B's ordinary changes are saved (lead, JR note)", server("leads").some((r) => r.ninja_name === "Lead From B") && server("jr_notes").length === 1);
-check("B can move a Ninja to another class (one removed, one added)",
-  server("active_ninjas").filter((r) => r.ninja_uid === mia).map((r) => r.day).sort().join() === "Friday,Monday", server("active_ninjas").map((r) => r.day));
+check("B's belt-up and JR note are saved", server("belt_entries").some((r) => r.name === "Mia Lee" && r.new_belt === "Yellow") && server("jr_notes").length === 1);
+check("the belt-up moves the Ninja's belt, on their record and classes", server("ninjas").find((r) => r.uid === mia).belt === "Yellow" &&
+  server("active_ninjas").filter((r) => r.ninja_uid === mia).every((r) => r.belt === "Yellow"), server("active_ninjas"));
 check("nothing was refused for ordinary work", B.refused.length === 0, B.refused);
+// B records a belt-up while their copy of the class is out of date: the admin's change stays.
+await sync(A);
+await api(A, "PUT", `/api/active-ninjas/${miaClasses[0].id}`, { time_slot: "6:00" });
+await sync(A);
+await api(B, "POST", "/api/belts", { name: "Mia Lee", old_belt: "Yellow", new_belt: "Orange" });
+await sync(B); await sync(B); await sync(A);
+const moved = server("active_ninjas").find((r) => r.id === miaClasses[0].id);
+check("a belt-up from an out-of-date screen doesn't undo an admin's class change", moved.time_slot === "6:00" && moved.belt === "Orange", moved);
+check("...and both end up with the same class", [A, B].every((p) => { const r = local(p, "SELECT * FROM active_ninjas WHERE id = ?", [moved.id])[0]; return r.time_slot === "6:00" && r.belt === "Orange"; }));
+check("still nothing refused", B.refused.length === 0, B.refused);
 
 // ---- admin-only actions are refused in the app for B
 const leadId = local(B, "SELECT id FROM leads WHERE ninja_name = 'Lead One'")[0].id;
+const csv = { name: "x.csv", text: async () => "Name\nX" };
+const rosterBefore = local(B, "SELECT * FROM active_ninjas").length;
 for (const [label, args, words] of [
+  ["add a lead", ["POST", "/api/leads", { ninja_name: "X" }], "add leads"],
+  ["edit a lead", ["PUT", `/api/leads/${leadId}`, { comments: "x" }], "change leads"],
+  ["paste leads", ["POST", "/api/leads/bulk", { text: "X" }], "add leads"],
+  ["import leads", ["POST", "/api/leads/import", {}, csv], "import leads"],
+  ["complete an inquiry", ["POST", `/api/leads/${leadId}/inquiry-done`], "inquiries"],
+  ["complete all inquiries", ["POST", "/api/leads/inquiries/done", { all: true }], "inquiries"],
+  ["read messages", ["GET", "/api/lead-messages"], "messages"],
+  ["mark messages done", ["POST", "/api/lead-messages/done-all"], "messages"],
+  ["mark a message done", ["POST", "/api/lead-messages/900/done"], "messages"],
   ["delete a lead", ["DELETE", `/api/leads/${leadId}`], "delete leads"],
   ["Delete Selected leads", ["POST", "/api/leads/bulk-delete", { ids: [leadId] }], "delete leads"],
   ["delete all leads", ["POST", "/api/leads/bulk-delete", { all: true }], "delete leads"],
   ["delete inquiries", ["POST", "/api/leads/inquiries/delete", { all: true }], "delete leads"],
+  ["add a Ninja", ["POST", "/api/active-ninjas/person", { name: "X", sessions: [{ day: "Monday" }] }], "add Ninjas"],
+  ["add a class", ["POST", "/api/active-ninjas", { name: "X" }], "add Ninjas"],
+  ["change a class", ["PUT", `/api/active-ninjas/${miaClasses[0].id}`, { day: "Friday" }], "schedule"],
+  ["paste Ninjas", ["POST", "/api/active-ninjas/bulk", { text: "X" }], "add Ninjas"],
+  ["import from MyStudio", ["POST", "/api/active-ninjas/import", {}, csv], "MyStudio"],
+  ["apply a MyStudio import", ["POST", "/api/active-ninjas/import/confirm", { missing: [mia] }], "MyStudio"],
+  ["import belts", ["POST", "/api/belts/import", {}, csv], "import belts"],
+  ["paste belt-ups", ["POST", "/api/belts/bulk", { text: "X" }], "belt-ups"],
   ["delete a class from the roster", ["DELETE", `/api/active-ninjas/${miaClasses[0].id}`], "roster"],
   ["Delete Selected on the roster", ["POST", "/api/active-ninjas/bulk-delete", { ids: [miaClasses[0].id] }], "roster"],
   ["delete the WHOLE roster", ["POST", "/api/active-ninjas/bulk-delete", { all: true }], "roster"],
   ["change Drive folders", ["PUT", "/api/drive-folders", { folders: [] }], "Drive folders"],
   ["change a Settings list", ["PUT", "/api/settings/gbs_types", { values: ["x"] }], "Settings"],
-  ["remove Ninjas missing from a MyStudio file", ["POST", "/api/active-ninjas/import/confirm", { missing: [mia] }], "roster"],
+  ["change the message templates", ["PUT", "/api/message-templates", { templates: [] }], "templates"],
 ]) {
   const { error } = await tryApi(B, ...args);
   check(`B can't ${label} (app says why)`, error && error.status === 403 && /Only an admin/.test(error.message) && error.message.includes(words), error && error.message);
 }
-check("...and nothing changed", local(B, "SELECT * FROM leads").length === 3 && local(B, "SELECT * FROM active_ninjas").length === 3);
-const editAll = await tryApi(B, "POST", "/api/active-ninjas/import/confirm", { updates: [{ uid: mia, remove: local(B, "SELECT id FROM active_ninjas WHERE ninja_uid = ?", [mia]) }] });
-check("B can't remove all of a Ninja's classes through the import either", editAll.error && editAll.error.status === 403 && local(B, "SELECT * FROM active_ninjas WHERE ninja_uid = ?", [mia]).length === 2, editAll.error && editAll.error.message);
+check("...and nothing changed", names(B) === "Lead One,Lead Two" && local(B, "SELECT * FROM active_ninjas").length === rosterBefore);
 
 // ---- B gets around the app (writes to the local copy directly): the shared database refuses,
 //      the change is put back here, and B's other changes in the same round still go through.
 as(B);
 conn.run("DELETE FROM leads WHERE id = ?", [leadId]);
+conn.run("INSERT INTO leads (ninja_name, entry_number) VALUES ('Sneaky Lead', 99)");
 conn.run("DELETE FROM active_ninjas WHERE ninja_uid = (SELECT uid FROM ninjas WHERE name = 'Bo King')");
+conn.run("UPDATE active_ninjas SET day = 'Sunday' WHERE id = ?", [miaClasses[0].id]);
+conn.run("INSERT INTO active_ninjas (name, day) VALUES ('Sneaky Ninja', 'Monday')");
 conn.run("UPDATE settings SET value = '[]' WHERE key = 'drive_folders'");
 conn.run("UPDATE settings SET value = '[\"Hacked\"]' WHERE key = 'gbs_types'");
+conn.run("UPDATE families SET email = 'hacked@example.com'");
 conn.run("DELETE FROM ninjas WHERE name = 'Bo King'");
 conn.run("INSERT INTO jr_notes (name, note, author) VALUES ('Mia Lee', 'Second note', 'B')");
 takeDirty();
 await sync(B);
-check("server still has the lead", server("leads").some((r) => r.id === leadId));
+check("server still has the lead, and not the one B made up", server("leads").some((r) => r.id === leadId) && !server("leads").some((r) => r.ninja_name === "Sneaky Lead"));
 check("server still has Bo King's class and record", server("active_ninjas").some((r) => r.name === "Bo King") && server("ninjas").some((r) => r.name === "Bo King"));
+check("server kept the schedule and parent details", server("active_ninjas").find((r) => r.id === miaClasses[0].id).day !== "Sunday" &&
+  !server("active_ninjas").some((r) => r.name === "Sneaky Ninja") && server("families").every((r) => r.email === "kim@example.com"));
 check("server still has the Drive folder and the lists", JSON.parse(mock.tables.settings.find((r) => r.key === "drive_folders").value).length === 1 &&
   !mock.tables.settings.find((r) => r.key === "gbs_types").value.includes("Hacked"));
-check("refused changes were put back in B's copy", local(B, "SELECT * FROM leads WHERE id = ?", [leadId]).length === 1 &&
+check("refused changes were put back in B's copy", names(B) === "Lead One,Lead Two" && local(B, "SELECT * FROM active_ninjas").length === rosterBefore &&
   local(B, "SELECT * FROM active_ninjas WHERE name = 'Bo King'").length === 1 && local(B, "SELECT * FROM ninjas WHERE name = 'Bo King'").length === 1 &&
+  local(B, "SELECT * FROM active_ninjas WHERE day = 'Sunday'").length === 0 && local(B, "SELECT email FROM families")[0].email === "kim@example.com" &&
   JSON.parse(local(B, "SELECT value FROM settings WHERE key = 'drive_folders'")[0].value).length === 1 &&
-  !local(B, "SELECT value FROM settings WHERE key = 'gbs_types'")[0].value.includes("Hacked"));
+  !local(B, "SELECT value FROM settings WHERE key = 'gbs_types'")[0].value.includes("Hacked"), local(B, "SELECT * FROM active_ninjas"));
 check("B's other change in the same round was saved", server("jr_notes").some((r) => r.note === "Second note"));
 check("sync is not stuck", B.sync.state === "synced", B.sync.lastError && B.sync.lastError.message);
-check("B is told why", B.refused.some((m) => /Only an admin can delete leads/.test(m)) && B.refused.some((m) => /roster/.test(m)) &&
-  B.refused.some((m) => /settings/.test(m)) && B.refused.some((m) => /Ninja records/.test(m)), B.refused);
+check("B is told why, in plain words", B.refused.some((m) => /roster/.test(m)) && B.refused.some((m) => /add Ninjas/.test(m)) && B.refused.some((m) => /settings/.test(m)) &&
+  B.refused.some((m) => /parent details/.test(m)) && B.refused.includes("Only an admin can do that.") && !B.refused.some((m) => /row-level/.test(m)), B.refused);
 B.refused.length = 0;
 await sync(B);
 check("next round is quiet", B.refused.length === 0 && B.sync.state === "synced", B.refused);
 
 // ---- the activity log
-const fromB = local(B, "SELECT id FROM leads WHERE ninja_name = 'Lead From B'")[0].id;
-await api(B, "PUT", `/api/leads/${fromB}`, { ninja_name: "Lead From B", parent_name: "Sam" });
-await sync(B);
+await api(A, "PUT", `/api/leads/${leadTwo.id}`, { parent_name: "Sam" });
+await sync(A);
 const log = await loadActivity(A.client);
-check("log shows who added what", log.some((l) => l.who === "b@example.com" && l.action === "added" && l.table_name === "leads" && l.label === "Lead From B"));
-check("log shows B moving a class", log.some((l) => l.who === "b@example.com" && l.action === "deleted" && l.table_name === "active_ninjas"));
-check("refused changes are not in the log", !log.some((l) => l.who === "b@example.com" && (l.table_name === "leads" || l.table_name === "ninjas") && l.action === "deleted"));
+check("log shows who added what", log.some((l) => l.who === "b@example.com" && l.action === "added" && l.table_name === "belt_entries" && l.label === "Mia Lee"));
+check("refused changes are not in the log", !log.some((l) => l.who === "b@example.com" && (["leads", "families"].includes(l.table_name) || (["ninjas", "active_ninjas"].includes(l.table_name) && (l.action !== "changed" || Object.keys(l.changes).join() !== "belt")))), log.filter((l) => l.who === "b@example.com"));
 check("log is newest first", log.length > 5 && log.every((l, i) => i === 0 || log[i - 1].id > l.id));
 const onlyB = await loadActivity(A.client, { who: "b@example.com", table: "jr_notes" });
 check("log filters by person and sheet", onlyB.filter((l) => l.action === "added").length === 2 && onlyB.every((l) => l.who === "b@example.com" && l.table_name === "jr_notes"), onlyB.length);
 const older = await loadActivity(A.client, { before: log[2].id, limit: 2 });
 check("log loads older lines", older.length === 2 && older[0].id < log[2].id);
 check("B can't read the log", (await loadActivity(B.client)).length === 0);
-const changed = log.find((l) => l.action === "changed" && l.table_name === "leads" && l.label === "Lead From B");
+const changed = log.find((l) => l.action === "changed" && l.table_name === "leads" && l.label === "Lead Two" && l.changes.parent_name);
 check("a change reads as before → after", changed && describeChange(changed) === "parent: (blank) → Sam", [changed, changed && describeChange(changed)]);
 
 // ---- Restore a deleted row (admin)
@@ -168,10 +240,10 @@ check("admin can't lock themself", denied && /yourself/.test(denied.message));
 
 // ---- locking
 await setMember(A.client, team.find((m) => m.email === "b@example.com"), { locked: true });
-await api(B, "POST", "/api/leads", { ninja_name: "Written while locked" });
+await api(B, "POST", "/api/jr-notes", { name: "Mia Lee", note: "Written while locked", author: "B" });
 await sync(B);
 check("locked account: sync stops with a clear message", B.sync.state === "error" && B.sync.lastError.code === "LOCKED" && /locked by an admin/.test(B.sync.lastError.message), B.sync.lastError && B.sync.lastError.message);
-check("locked account: told once, nothing sent", B.locked === 1 && !server("leads").some((r) => r.ninja_name === "Written while locked"));
+check("locked account: told once, nothing sent", B.locked === 1 && !server("jr_notes").some((r) => r.note === "Written while locked"));
 check("lock is in the log", (await loadActivity(A.client, { table: "profiles" })).some((l) => l.label === "b@example.com" && l.changes.locked[1] === true));
 team = await loadTeam(A.client);
 check("team list shows B locked", team.find((m) => m.email === "b@example.com").locked === true);
@@ -193,6 +265,10 @@ check("the new admin can delete a lead", !server("leads").some((r) => r.id === b
 await setMember(A.client, (await loadTeam(A.client)).find((m) => m.email === "b@example.com"), { role: "staff" });
 await sync(B3);
 check("demoted on the next sync", (as(B3), !isAdmin()) && B3.sync.profile.role === "staff");
+check("...and past leads, inquiries and messages are gone from that browser", names(B3) === "Lead One" && local(B3, "SELECT * FROM lead_messages").length === 0, names(B3));
+await setMember(A.client, (await loadTeam(A.client)).find((m) => m.email === "b@example.com"), { role: "admin" });
+await sync(B3);
+check("promoted without signing in again: every lead and message arrives", names(B3) === "Lead One,New Inquiry,Past Lead,Undated Lead" && local(B3, "SELECT * FROM lead_messages").length === 1, names(B3));
 
 // ---- the website was published before the database upgrade: a clear message
 const old = createMockSupabase();
@@ -210,11 +286,13 @@ check("old database: sign-in says to run supabase/schema.sql", upErr && /one-tim
 const sql = fs.readFileSync(path.join(ROOT, "supabase/schema.sql"), "utf8");
 const loop = sql.match(/foreach t in array array\[([^\]]+)\] loop[\s\S]*?create policy team_all[^\n]*\n/);
 check("every synced table gets the activity log + member-only policy", loop && Object.keys(SYNC_TABLES).every((t) => loop[1].includes(`'${t}'`)) && /is_member\(\)/.test(loop[0]) && /log_activity/.test(loop[0]));
-for (const name of ["my_profile", "team_members", "set_member", "guard_admin_only", "guard_roster", "is_admin", "acting_as_admin"]) {
+for (const name of ["my_profile", "team_members", "set_member", "guard_admin_only", "gbs_day", "is_admin", "acting_as_admin"]) {
   check(`schema.sql defines ${name}`, new RegExp(`create or replace function public\\.${name}\\(`).test(sql));
 }
-for (const t of ["leads", "ninjas", "families", "settings"]) check(`admin-only guard on ${t}`, sql.includes(`create trigger guard_admin_only before ${t === "settings" ? "insert or update" : "update"} on public.${t}`));
-check("roster guard on active_ninjas", sql.includes("create trigger guard_roster after update on public.active_ninjas"));
+check("schedule, parents and settings are guarded", /array\['ninjas', 'active_ninjas', 'families', 'settings'\] loop[\s\S]*?create trigger guard_admin_only before insert or update/.test(sql));
+const afterLoop = sql.slice(sql.indexOf("create policy team_all"));
+for (const t of ["leads", "lead_messages"]) check(`${t}: the everyone-policy is replaced by an admins one`, afterLoop.includes(`drop policy if exists team_all on public.${t};`) && afterLoop.includes(`create policy admins_all on public.${t}`));
+check("regular accounts read upcoming GBS only", /create policy staff_upcoming on public\.leads for select[\s\S]*?inquiry_status, ''\) <> 'new'[\s\S]*?gbs_day\(gbs_date/.test(sql));
 check("first-admin SQL line is in the file", sql.includes("update public.profiles set role = 'admin' where email ="));
 
 for (const p of [A, B, B2, B3]) p.sync.stop();

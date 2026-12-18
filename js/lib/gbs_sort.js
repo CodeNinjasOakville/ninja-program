@@ -5,6 +5,9 @@
 // GBS Date is a free-text field (typed by hand or imported from a spreadsheet), so it is read
 // leniently: 2026-01-02, 1/2/2026, 1/2/26, Jan 2 2026, 2 Jan 2026, Fri, Jan 2, Jan 2 (no year),
 // and Excel day numbers. Slash dates are month/day, unless the first number is over 12.
+//
+// gbs_day() in supabase/schema.sql reads dates the same way, to decide which leads regular accounts
+// are sent. Change both together.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -28,7 +31,7 @@ function guessYear(m, d, today) {
   let best = null;
   for (const y of [ty - 1, ty, ty + 1]) {
     if (!validDate(y, m, d)) continue;
-    const gap = Math.abs(new Date(y, m - 1, d) - new Date(today + "T00:00:00"));
+    const gap = Math.abs(Date.UTC(y, m - 1, d) - Date.parse(today + "T00:00:00Z")); // whole days, no clock changes
     if (!best || gap < best.gap) best = { y, gap };
   }
   return best ? best.y : null;

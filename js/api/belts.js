@@ -7,6 +7,7 @@ import { currentBeltLookup, fillMissingBelts } from "../lib/belt_match.js";
 import { parseCSV } from "../lib/csv.js";
 import { looksLikeRankList, parseRankList } from "../lib/schedule_import.js";
 import { previewRankList } from "./active.js";
+import { requireAdmin } from "../core/role.js";
 
 function insertBelt(data) {
   const name = pyStr(data.name).trim();
@@ -43,6 +44,7 @@ route("POST", "/api/belts/current", ({ body }) => {
 });
 
 route("POST", "/api/belts/bulk", ({ body }) => {
+  requireAdmin("paste many belt-ups at once");
   const lines = nonBlankLines(body.text);
   if (!lines.length) throw new ApiError("No entries were provided.");
   const entries = lines.map((line) => {
@@ -60,6 +62,7 @@ route("POST", "/api/belts/bulk", ({ body }) => {
 // A MyStudio list of Ninjas and their current belt / rank (no Old/New columns) is compared with
 // each Ninja's belt instead, and comes back for review like the Active Ninjas import.
 route("POST", "/api/belts/import", async ({ file }) => {
+  requireAdmin("import belts");
   const raw = await readUpload(file);
   const rows = parseCSV(raw);
   const headers = (rows[0] || []).map((c) => String(c || "").trim().toLowerCase());

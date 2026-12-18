@@ -2,9 +2,12 @@
 // It enforces the same things the real one does that the app relies on: you must be signed in,
 // ids are handed out by the server, updated_at is set by the server, filters/paging work.
 // It also copies the admin rules from supabase/schema.sql: roles + locked accounts (profiles,
-// my_profile, team_members, set_member), the admin-only changes (guard_admin_only, guard_roster)
+// my_profile, team_members, set_member), what regular accounts may see and change (the policies on leads / lead_messages, guard_admin_only)
 // and the activity log. `roles` = { email: "admin" | "staff" }; anyone not listed is an admin, so
 // tests that aren't about roles can do everything.
+import { parseGbsDate } from "../js/lib/gbs_sort.js";
+import { todayISO } from "../js/lib/util.js";
+
 export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1", "b@example.com": "passw0rd-long-2" }, tokenSeconds = 3600, roles = {} } = {}) {
   const URL_ = "https://mock.supabase.co";
   const tables = { families: [], ninjas: [], leads: [], belt_entries: [], receipts: [], active_ninjas: [], jr_notes: [], jr_skills: [], print_queue: [], lead_messages: [], settings: [] };
@@ -55,6 +58,20 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
     if (isAdminEmail(email) || item.key === "belt_name_links" || (!exists && DEFAULT_KEYS.includes(item.key))) return null;
     return `Only an admin can change the settings (${item.key}).`;
   }
+  // What a regular account can read: upcoming GBS that aren't new inquiries; no messages.
+  const staffSees = (t, r) => (t === "lead_messages" ? false : t !== "leads" ? true
+    : !r.deleted && (r.inquiry_status || "") !== "new" && parseGbsDate(r.gbs_date, todayISO()) >= todayISO());
+  // guard_admin_only for one row a regular account sends; exists = the row saved now (or undefined).
+  function staffRefusal(t, item, exists) {
+    if (t === "families") return "Only an admin can change parent details.";
+    if (t !== "ninjas" && t !== "active_ninjas") return null;
+    const name = item.name ?? (exists && exists.name);
+    if (!exists) return `Only an admin can add Ninjas or classes (${name}).`;
+    return item.deleted === true && !exists.deleted ? `Only an admin can take a Ninja off the roster (${name}).` : null;
+  }
+  // ...and of an allowed change to the schedule, only the belt is kept.
+  const staffPart = (t, item) => (t !== "ninjas" && t !== "active_ninjas" ? item : "belt" in item ? { belt: item.belt } : {});
+
   function rpc(name, who, body) {
     const me = profileOf(who.email);
     if (name === "my_profile") return respond(200, { email: me.email, role: me.role, locked: me.locked });
@@ -158,8 +175,10 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
     const t = m[1], rows = tables[t], pk = t === "settings" ? "key" : KEYED.has(t) ? "uid" : "id";
     const prefer = headers.prefer || "";
 
+    const staff = !isAdminEmail(who.email);
+
     if (method === "GET") {
-      let res = rows.filter((r) => parseFilters(u.searchParams).every((f) => matches(r, f)));
+      let res = rows.filter((r) => (!staff || staffSees(t, r)) && parseFilters(u.searchParams).every((f) => matches(r, f)));
       const order = (u.searchParams.get("order") || "").split(",").filter(Boolean);
       res.sort((a, b) => { for (const o of order) { const [c, dir] = o.split("."); const s = dir === "desc" ? -1 : 1; if (a[c] < b[c]) return -s; if (a[c] > b[c]) return s; } return 0; });
       const off = Number(u.searchParams.get("offset") || 0), lim = Math.min(Number(u.searchParams.get("limit") || 1000), 1000);
@@ -174,12 +193,19 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
           if (why) return refuse(why);        // the whole request fails, like one SQL statement
         }
       }
+      if (staff) {
+        if (t === "leads" || t === "lead_messages") return refuse(`new row violates row-level security policy for table "${t}"`);
+        for (const item of list) {
+          const why = staffRefusal(t, item, KEYED.has(t) ? rows.find((r) => r.uid === item.uid) : undefined);
+          if (why) return refuse(why);
+        }
+      }
       const before = new Map(rows.map((r) => [r[pk], { ...r }]));
       for (const item of list) {
         for (const c of notNull[t]) if (item[c] === undefined || item[c] === null) return respond(400, { code: "23502", message: `null value in column "${c}"` });
         if (KEYED.has(t)) {
           const ex = rows.find((r) => r.uid === item.uid);
-          if (ex) { if (!prefer.includes("merge-duplicates")) return respond(409, { code: "23505", message: "duplicate key" }); Object.assign(ex, item, { updated_at: tick() }); out.push(ex); continue; }
+          if (ex) { if (!prefer.includes("merge-duplicates")) return respond(409, { code: "23505", message: "duplicate key" }); Object.assign(ex, staff ? staffPart(t, item) : item, { updated_at: tick() }); out.push(ex); continue; }
           const row = { ...defaults[t], ...item, created_at: item.created_at ?? "2026-10-09 12:00:00", updated_at: tick(), deleted: item.deleted ?? false };
           rows.push(row); out.push(row);
         } else if (t === "settings") {
@@ -199,20 +225,11 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
       if (!filters.length) return respond(400, { message: "PATCH needs a filter" });
       const hit = rows.filter((r) => filters.every((f) => matches(r, f)));
       const before = hit.map((r) => ({ ...r }));
-      const admin = isAdminEmail(who.email);
-      if (!admin && body.deleted === true && ["leads", "ninjas", "families"].includes(t) && hit.some((r) => !r.deleted)) {
-        return refuse(`Only an admin can delete ${t === "leads" ? "leads" : t === "ninjas" ? "Ninja records" : "family records"}.`);
+      if (staff) {
+        if (t === "leads" || t === "lead_messages") return respond(204); // row level security: no rows to change
+        for (const r of hit) { const why = staffRefusal(t, body, r); if (why) return refuse(why); }
       }
-      for (const r of hit) Object.assign(r, body, { updated_at: tick() });
-      if (!admin && t === "active_ninjas" && body.deleted === true) {
-        // guard_roster: after the whole save, every Ninja whose class was removed must still have one.
-        const lastClass = before.find((b) => !b.deleted && !rows.some((a) => !a.deleted && a.id !== b.id &&
-          (b.ninja_uid ? a.ninja_uid === b.ninja_uid : String(a.name).trim().toLowerCase() === String(b.name).trim().toLowerCase())));
-        if (lastClass) {
-          hit.forEach((r, i) => { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, before[i]); });
-          return refuse(`Only an admin can take a Ninja off the roster (${lastClass.name}).`);
-        }
-      }
+      for (const r of hit) Object.assign(r, staff ? staffPart(t, body) : body, { updated_at: tick() });
       hit.forEach((r, i) => log(who.email, t, before[i], r));
       return respond(204);
     }

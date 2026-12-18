@@ -26,6 +26,9 @@ const CLASS_SELECT = `
   LEFT JOIN ninjas n ON n.uid = a.ninja_uid
   LEFT JOIN families f ON f.uid = n.family_uid`;
 
+// Regular accounts never email parents, so their screens get the parent's name and phone only.
+const forThisAccount = (rows) => (isAdmin() ? rows : rows.map((r) => ({ ...r, family_email: "" })));
+
 function insertActiveNinja(data) {
   const name = pyStr(data.name).trim();
   if (!name) throw new ApiError("Name is required.");
@@ -48,12 +51,13 @@ route("GET", "/api/active-ninjas", ({ query }) => {
       ["a.name", "a.day", "a.time_slot", "a.notes", "f.name", "f.email"], search, "f.phone"
     );
     const flag = { ai: " OR a.is_ai = 1", jr: " OR a.is_jr = 1" }[search.toLowerCase()] || "";
-    return conn.all(`${CLASS_SELECT} WHERE ${where}${flag} ORDER BY a.day, a.time_slot, a.name`, params);
+    return forThisAccount(conn.all(`${CLASS_SELECT} WHERE ${where}${flag} ORDER BY a.day, a.time_slot, a.name`, params));
   }
-  return conn.all(`${CLASS_SELECT} ORDER BY a.day, a.time_slot, a.name`);
+  return forThisAccount(conn.all(`${CLASS_SELECT} ORDER BY a.day, a.time_slot, a.name`));
 });
 
 route("POST", "/api/active-ninjas", ({ body }) => {
+  requireAdmin("add Ninjas");
   insertActiveNinja(body);
   return { ok: true };
 });
@@ -61,6 +65,7 @@ route("POST", "/api/active-ninjas", ({ body }) => {
 // Edit any field on one class (change time, day, name or AI status). Only fields present change.
 // A different name moves the class to the Ninja with that name.
 route("PUT", "/api/active-ninjas/:id", ({ params, body }) => {
+  requireAdmin("change the schedule");
   const existing = conn.get("SELECT * FROM active_ninjas WHERE id = ?", [params.id]);
   if (!existing) throw new ApiError("That entry no longer exists.", 404);
 
@@ -84,9 +89,9 @@ route("PUT", "/api/active-ninjas/:id", ({ params, body }) => {
 
 // Every class for one Ninja: ?uid=<ninja uid>, or ?name= (matched ignoring case/spacing).
 route("GET", "/api/active-ninjas/person", ({ query }) => {
-  if (query.uid) return conn.all(`${CLASS_SELECT} WHERE a.ninja_uid = ? ORDER BY a.id`, [query.uid]);
+  if (query.uid) return forThisAccount(conn.all(`${CLASS_SELECT} WHERE a.ninja_uid = ? ORDER BY a.id`, [query.uid]));
   const name = (query.name || "").trim().toLowerCase();
-  return conn.all(`${CLASS_SELECT} WHERE lower(trim(a.name)) = ? ORDER BY a.id`, [name]);
+  return forThisAccount(conn.all(`${CLASS_SELECT} WHERE lower(trim(a.name)) = ? ORDER BY a.id`, [name]));
 });
 
 // ?name= -> {uid, name} of the Ninja with that name (for names shown on the Belts / Rewards / Leads pages).
@@ -111,7 +116,7 @@ route("GET", "/api/ninjas/:key", ({ params }) => {
   const earnedName = Object.keys(buildEarned(conn)).find((n) => nameKey(n) === key);
   return {
     ...ninja,
-    family,
+    family: family && !isAdmin() ? { ...family, email: "" } : family,
     siblings: family
       ? conn.all("SELECT uid, name FROM ninjas WHERE family_uid = ? AND uid <> ? ORDER BY name", [family.uid, ninja.uid])
       : [],
@@ -137,6 +142,7 @@ route("GET", "/api/ninjas/:key", ({ params }) => {
 //  - "family" {name, email, phone} (when sent) is the parent / paying customer. It is shared with
 //    brothers and sisters, so changing it here changes it for them too.
 route("POST", "/api/active-ninjas/person", ({ body }) => {
+  requireAdmin("add Ninjas or change their details and classes");
   const name = pyStr(body.name).trim();
   const original = pyStr(body.original_name).trim();
   const sessions = body.sessions || [];
@@ -233,6 +239,7 @@ function saveFamilyFor(uid, details) {
 
 // Paste-many-rows: Name | Day | Time Slot | AI (yes/no) | JR (yes/no), tab or "|" separated.
 route("POST", "/api/active-ninjas/bulk", ({ body }) => {
+  requireAdmin("add Ninjas");
   const lines = nonBlankLines(body.text);
   if (!lines.length) throw new ApiError("No entries were provided.");
   const entries = lines.map((line) => {
@@ -543,6 +550,7 @@ function previewClassSchedule(entries) {
 // {preview: true, people, updates, missing, alreadyThere} for the review window, which then calls
 // .../import/confirm with the parts that were ticked.
 route("POST", "/api/active-ninjas/import", async ({ file }) => {
+  requireAdmin("import from MyStudio");
   const raw = await readUpload(file);
   let parsed;
   try {
@@ -582,11 +590,11 @@ route("POST", "/api/active-ninjas/import", async ({ file }) => {
 //   missing: [uid, ...] Ninjas no longer in the export: their classes are removed. The Ninja record,
 //            family, belts, rewards and notes stay, so they are recognised if they come back.
 route("POST", "/api/active-ninjas/import/confirm", ({ body }) => {
+  requireAdmin("import from MyStudio");
   const people = body.people || [];
   const updates = body.updates || [];
   const missing = body.missing || [];
   if (!people.length && !updates.length && !missing.length) throw new ApiError("Nothing was selected.");
-  if (missing.length) requireAdmin("take Ninjas who aren't in the file off the roster (untick them, or ask an admin)");
 
   const onRoster = new Set(conn.all("SELECT name FROM active_ninjas").map((r) => nameKey(r.name)));
   const result = {

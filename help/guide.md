@@ -8,29 +8,42 @@ This guide explains every page and button in the Ninja Program. Inside the app, 
 
 The Ninja Program keeps everything about our Ninjas, their families, belts, rewards, 3D prints and leads in one place. The whole team shares the same data: a change you make shows up on a teammate's screen within about 15 seconds.
 
-The top bar has six pages (seven for admins):
+The top bar has these pages:
 
 - **Ninjas** — everyone enrolled now, their classes and the JR Ninjas view.
 - **Belts & Rewards** — Rewards owed, Belt-ups, Rewards given and the 3D print queue.
-- **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session).
+- **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session). Regular accounts see this page as **Upcoming GBS**: only the GBS still to come.
 - **Drive folders** — the shared Google Drive folders staff use.
-- **Settings** — the lists used in the forms, plus your account (password, sync, auto sign-out).
+- **Settings** — your account (password, sync, auto sign-out) and, for admins, the lists used in the forms and the message templates.
 - **Admin** — admins only: team members, the activity log and the whole-database tools. See **Admin page**.
 - **Help** — this guide, with a search box.
 
 ### Admin and regular accounts
 
-Every login is either an **admin** or a **regular account**. Regular accounts do all the everyday work: adding Ninjas and leads, moving Ninjas between classes, belt-ups, giving rewards, certificates, 3D prints, JR notes and skills, printing, emailing parents and marking inquiries and messages done.
+Every login is either an **admin** or a **regular account**. Regular accounts get a simpler app with what staff need during classes; admins see everything in this guide.
+
+A regular account can:
+
+- look at the **Ninjas** page: the schedule, the list, JR Ninjas and each Ninja's page, with the parent's name and phone number (no email addresses);
+- use **Belts & Rewards**: give rewards, record and correct belt-ups, print certificates, and run the 3D print queue;
+- write **JR notes** and tick JR skills;
+- print totem tags and belt lists;
+- see **Upcoming GBS**: the children coming in for a GBS today or later, to look at only;
+- open the **Drive folders**.
 
 Only admins can:
 
-- take Ninjas off the roster (✖ Remove, **Delete Selected** and **Delete the WHOLE roster** on the Ninjas page, and removing Ninjas who are missing from a MyStudio file);
-- delete leads and inquiries (✖, **Delete Selected**, **Delete ALL leads**, and the delete buttons under New inquiries);
+- add Ninjas, change their name, classes or parent details, take them off the roster, and import from MyStudio;
+- email or message parents (**Email parents**, **Email**, **Missed**);
+- see **New inquiries**, **Messages** and **Past & other leads**, and add, edit, import or delete leads;
+- import belts from a file or paste many belt-ups at once;
 - add, change or remove **Drive folders**;
-- change the **Settings** lists;
+- change the lists and message templates on the **Settings** page;
 - download or replace the whole database, see the activity log and manage the team (the **Admin** page).
 
-A regular account doesn't see those buttons; where it matters, a short note says "Only an admin can…". These rules are kept by the shared database itself, so they hold even if someone gets around the app. If a change is refused anyway, a **Not saved** window explains why and the change is undone on your screen. Ask an admin when something on the list needs doing. **Settings → Your account** shows which kind of account you have.
+A regular account doesn't see the buttons for these. The shared database checks the important ones itself: a regular account is never sent past leads, inquiries or messages, and can't change the schedule, parent details, leads or settings even if someone gets around the app. If a change is refused, a **Not saved** window explains why and the change is undone on your screen. **Settings → Your account** shows which kind of account you have.
+
+> For admins: a lead shows for regular accounts only while it has a GBS date of today or later and is not waiting under New inquiries. Marking an inquiry complete (with its GBS date filled in) makes it appear for them.
 
 ### Signing in
 
@@ -82,13 +95,15 @@ Buttons used less often, and buttons that delete a lot at once, live in the **Mo
 
 The **Ninjas** page lists everyone enrolled now. The search box finds Ninjas by name, parent, day, time, or by typing "AI" or "JR". Three views sit above the roster:
 
-- **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays. Under each day's name are its **Print Tags**, **Email** and **Missed** buttons, and next to each Ninja are ✎ (edit or move), ✖ (remove, admins only) and, for JR Ninjas, 📝 (notes). On a smaller screen, days that don't fit side by side continue on the next row.
-- **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags, email their parents or delete them.
+- **Schedule** — one column per day, with each class time and the Ninjas in it. A **Drop-in** column comes after the weekdays. Under each day's name is **Print Tags** and, for admins, **Email** and **Missed**. Next to each JR Ninja is 📝 (notes); admins also have ✎ (edit or move) and ✖ (remove) next to every Ninja. On a smaller screen, days that don't fit side by side continue on the next row.
+- **List** — one row per Ninja with parent, belt, classes and number of sessions. Tick rows to print tags or, for admins, email their parents or delete them.
 - **JR Ninjas** — cards for every JR Ninja with their skills and notes.
 
 The count next to the views shows how many Ninjas are on the roster.
 
 ### Adding a Ninja
+
+Admins only.
 
 1. Press **+ Add a Ninja**.
 2. Type the **Name** and pick their **Belt**.
@@ -100,13 +115,15 @@ A Ninja who comes in on no set day gets a class with the day **Drop-in (any day)
 
 ### Editing or removing a Ninja
 
+Admins only. Regular accounts see the schedule but can't change it; ask an admin when a class or a phone number is wrong.
+
 Click the Ninja's name and press **Edit (name, parent, classes, belt)**, or use the ✎ button next to them in the Schedule or List view. Change what you need and press **Save**. Renaming a Ninja renames them on every page.
 
-To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**. Taking Ninjas off the roster is for admins only; a regular account can still move a Ninja to other classes in the Edit window (a Ninja always keeps at least one class).
+To take a Ninja off the roster, press ✖ (Remove, all classes) on their row in the List view. Their belt history, rewards, notes and parent details are kept, so they are recognised if they come back. To remove several, tick them and press **Delete Selected**.
 
 ### Changing a Ninja's belt
 
-In the Edit window, pick the new belt. When you raise a belt, **Record as a belt-up on the Belt-ups list** is ticked: the belt-up is added to the Belt-ups list and their rewards appear on Rewards owed. Untick it only to fix a mistake (no belt-up, no rewards).
+The usual way is to record a belt-up (**Record a belt-up** on the Ninja's page, or on the Belt-ups list): the Ninja's belt moves up with it. Admins can also do it in the Edit window: pick the new belt. When you raise a belt, **Record as a belt-up on the Belt-ups list** is ticked: the belt-up is added to the Belt-ups list and their rewards appear on Rewards owed. Untick it only to fix a mistake (no belt-up, no rewards).
 
 A Ninja's belt also moves up by itself when a higher belt-up is recorded on the Belt-ups list. It never moves down by itself.
 
@@ -119,6 +136,8 @@ When some Ninjas have no belt yet (MyStudio's class export has no belts), a yell
 If a name on the Belt-ups list fits more than one Ninja, a banner asks you to **Choose**. Pick who each belt belongs to and press **Save**, or **Later** to decide another time. Your answer is remembered.
 
 ### Importing from MyStudio
+
+Admins only.
 
 1. In MyStudio go to **Class schedule → Export → next 14 days** and save the file.
 2. On the Ninjas page press **Import from MyStudio** and pick that file.
@@ -133,17 +152,19 @@ Children are matched by name, or by parent email or phone plus first name, so "D
 
 ### Belts from a MyStudio file
 
-Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …) is compared with each Ninja's belt. A higher belt is offered as a belt-up (it adds rewards); a first belt is saved as a starting belt; a lower belt is shown unticked so you can check it first. Only belts listed in Settings count.
+Admins only. Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …) is compared with each Ninja's belt. A higher belt is offered as a belt-up (it adds rewards); a first belt is saved as a starting belt; a lower belt is shown unticked so you can check it first. Only belts listed in Settings count.
 
 ### Paste many Ninjas at once
 
-**More ▾ → Paste many Ninjas at once**. Paste one Ninja per line: Name, Day, Time Slot, AI (yes/no), JR (yes/no), separated by tabs or "|". Day, AI and JR are optional. Press **Add Entries**.
+Admins only. **More ▾ → Paste many Ninjas at once**. Paste one Ninja per line: Name, Day, Time Slot, AI (yes/no), JR (yes/no), separated by tabs or "|". Day, AI and JR are optional. Press **Add Entries**.
 
 ### Delete the whole roster
 
-**More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm. Admins only (regular accounts see "Taking Ninjas off the roster: admins only" in the menu instead). An admin can bring back anything deleted by mistake from the activity log.
+**More ▾ → Delete the WHOLE roster…** removes every class from the roster. Use it only to start over; you must confirm. Admins only. An admin can bring back anything deleted by mistake from the activity log.
 
 ### Emailing parents
+
+Admins only: regular accounts don't have the email and message buttons.
 
 Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the top of a day on the Schedule. (For a Ninja who missed a class, see Letting parents know about a missed class.) Nothing is sent from the app: it opens a ready-made email in Outlook on the web, and you check it and press **Send** there.
 
@@ -158,13 +179,15 @@ Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the t
 
 **Copy addresses** copies every parent's email address so you can paste them into Bcc yourself.
 
-Admins also see **Save as template**: type a name and press **Save template** to keep the subject and message under Start from for the whole team (using the name of an existing template replaces it). See Message templates. **Copy message** copies the message text, in case Outlook cuts off a very long one.
+**Save as template**: type a name and press **Save template** to keep the subject and message under Start from for the whole team (using the name of an existing template replaces it). See Message templates. **Copy message** copies the message text, in case Outlook cuts off a very long one.
 
 Ninjas with no parent email are listed at the bottom ("not included"). Click a name to open their page and add the parent's email with **Edit**.
 
 > Your message is kept while the app is open, so you can close the window, tick more Ninjas and come back.
 
 ### Letting parents know about a missed class
+
+Admins only.
 
 When a Ninja does not come to class, send their parent a short message so they have it in writing. Texting through the CRM comes first; email is there for parents with no phone number.
 
@@ -289,7 +312,7 @@ This box on Rewards owed lists certificates that were printed but not handed out
 - **+ Record a Belt-up** — pick the Ninja, the old belt and the new belt. The Ninja moves up to the new belt and their rewards appear on Rewards owed. Leave the old belt blank to record a starting belt (no rewards).
 - ✎ edits an entry, ✖ removes it (the rewards it earned are no longer owed), 🎓 prints its certificates.
 - Tick rows and press **Delete Selected** to remove several.
-- **More ▾ → Print Totem Tags**, **Import belts from a CSV file**, **Paste many belt-ups at once** (Name, Old Belt, New Belt per line, separated by tabs or "|"), and **Delete ALL belt-ups…**.
+- **More ▾ → Print Totem Tags** and **Delete ALL belt-ups…**; for admins also **Import belts from a CSV file** and **Paste many belt-ups at once** (Name, Old Belt, New Belt per line, separated by tabs or "|").
 
 You can also import a MyStudio list of names and ranks here; see **Belts from a MyStudio file**.
 
@@ -328,6 +351,8 @@ Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number
 
 ### Leads page overview
 
+Admins see the whole Leads page, described here. A regular account's top bar says **Upcoming GBS** instead, and shows only the next topic's cards.
+
 The **Leads** page holds families who asked about Code Ninjas and their GBS (Game Building Session). It has four tabs, each with a count; New inquiries and Messages turn red when something is waiting. The search box (name, phone, email, comments) works on every tab.
 
 - **Upcoming GBS** — always opens first.
@@ -339,15 +364,21 @@ A green **Enrolled** badge means that child is now a Ninja; click it to open the
 
 ### Upcoming GBS
 
-Leads whose GBS date is today or later show as cards, grouped by day (Today, Tomorrow, In N days) and soonest first. Each card shows the time, the child, age and GBS type, the parent with tap-to-call and email links, coding experience and comments. Warnings show when the time, a phone/email, or the staff member is missing. Press ✎ on a card to edit the lead, or tick cards to print totem tags (or, for admins, delete them).
+Leads whose GBS date is today or later show as cards, grouped by day (Today, Tomorrow, In N days) and soonest first. Each card shows the time, the child, age and GBS type, the parent with tap-to-call and email links, coding experience and comments. Warnings show when the time, a phone/email, or the staff member is missing. Tick cards and press **More ▾ → Print Totem Tags** to print their tags; with nothing ticked you get a tag for everyone. Admins can also press ✎ on a card to edit the lead, or delete the ticked ones.
+
+Regular accounts see the same cards to look at only, without the email address. A GBS leaves their list the day after it happens.
 
 ### Adding a lead
+
+Admins only.
 
 Press **+ Add a Lead** and fill in: Ninja Name, Parent Name, Phone Number, Email, Age, GBS Type, Staff Name, Coding Experience, GBS Date, GBS Time, Post GBS Follow-up, GBS Completed and Comments. Press **Add Entry**. If another lead has the same phone or email, you are asked whether to add it anyway (**Possible Duplicate**).
 
 The choices in the GBS Type, Coding Experience, Follow-up and GBS Completed drop-downs come from **Settings**.
 
 ### New inquiries
+
+Admins only.
 
 Leads added automatically from CRM inquiry emails land here, newest first. Each row shows when it came in, who, the contact details, and what is **Missing** (or **✓ All details in**).
 
@@ -361,8 +392,6 @@ Bulk tools at the top of the list:
 - **Open all emails** / **Close all emails**.
 - **Clear list ▾** — **✓ Mark all complete**, **Delete inquiries with no details** (no child, parent, phone or email other than our own), or **Delete all inquiries…**.
 
-Deleting inquiries is for admins only; everyone can mark them complete.
-
 Our own centre phone number and codeninjas.com emails are never taken as the family's contact details.
 
 ### Tour emails
@@ -371,6 +400,8 @@ LineLeader's "Daily Tour Email" and the CRM's "Tour Reminder" email don't create
 
 ### Messages
 
+Admins only.
+
 **Messages** lists text messages from families (from the CRM's "new inbound text" emails). Each card (**💬 New text**) shows who sent it, the message and, when found, the matching lead: click **Lead #…** to open that lead. **Original email** shows the email it came in.
 
 - **Reply in CRM** opens the conversation in the CRM.
@@ -378,16 +409,20 @@ LineLeader's "Daily Tour Email" and the CRM's "Tour Reminder" email don't create
 
 ### Past & other leads
 
-**Past & other leads** is the full table of leads whose GBS is past or has no date. Click a column to read it; press ✎ to edit a lead and ✖ to remove it. Tick rows and press **Delete Selected** to remove several. Removing leads is for admins only.
+Admins only.
+
+**Past & other leads** is the full table of leads whose GBS is past or has no date. Click a column to read it; press ✎ to edit a lead and ✖ to remove it. Tick rows and press **Delete Selected** to remove several.
 
 **Show Duplicates** shows only leads that share a phone number or email (marked **Duplicate**), so you can merge or delete them. Press **Show All Leads** to go back.
 
 ### Importing and pasting leads
 
+Importing, pasting and deleting are for admins only.
+
 - **More ▾ → Import leads from a CSV file** — pick a CSV; a banner reports what was added and lists rows that were skipped as possible duplicates or could not be added.
 - **More ▾ → Paste many leads at once** — paste one lead per line in the order shown in the window, separated by tabs or "|", and press **Add Entries**.
 - **More ▾ → Print Totem Tags** — tags for the ticked leads.
-- **More ▾ → Delete ALL leads…** — removes every lead; you must confirm. Admins only.
+- **More ▾ → Delete ALL leads…** — removes every lead; you must confirm.
 
 ### Setting up inquiry emails (for the admin)
 
@@ -413,17 +448,19 @@ Admins only.
 
 ### Lists used in the forms
 
+Admins only (a regular account's Settings page has just **Your account**).
+
 **Settings** holds the lists behind the drop-downs, one value per line:
 
 - **GBS Types**, **Coding Experience Options**, **Post GBS Follow-up Options**, **GBS Completed Options** — the Leads form.
 - **Belt Colors (lowest to highest)** — order matters: it is how rewards are counted. Only belts on this list are recognised in imports.
 - **JR skills checklist** — one skill per line: `Area: Skill | words to look for in notes`. A word ending in `*` also matches longer words; a word starting with `-` means "not when that word is there".
 
-Press **Save Settings**. Changes apply to the whole team. Only admins can change the lists; a regular account sees them greyed out with the note "Only an admin can change these lists".
+Press **Save Settings**. Changes apply to the whole team.
 
 ### Message templates
 
-The ready-made messages under **Start from** in the Email parents window are kept on the **Settings** page under **Message templates**, shared by the whole team. Admins can add and change them; everyone else can read them and use them.
+The ready-made messages under **Start from** in the Email parents window are kept on the **Settings** page under **Message templates**, shared by all admins. Only admins see and use them.
 
 - Click a template's name to open it, then change its **Name** (what shows under Start from), **Subject** or **Message**.
 - **+ Add a template** adds a new one at the bottom.
@@ -438,7 +475,7 @@ In templates, **{parent}**, **{ninja}**, **{day}** and **{time}** are filled in 
 
 ### Your account
 
-Below the lists, under **Settings**:
+Under **Settings** (below the lists, for admins):
 
 - **You** — who is signed in, whether you are an **Admin** or a **Regular account**, **Change my password...** and **Sign out**.
 - **Sync** — when the data was last synced, and **Sync now**.

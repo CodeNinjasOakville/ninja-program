@@ -29,7 +29,7 @@
       <div class="brand">Ninja Program</div>
       <button class="tab-btn active" data-group="ninjas">Ninjas</button>
       <button class="tab-btn" data-group="rewards">Belts &amp; Rewards</button>
-      <button class="tab-btn" data-group="leads">Leads</button>
+      <button class="tab-btn" data-group="leads" id="leadsTabBtn">Leads</button>
       <button class="tab-btn" data-group="drive">Drive folders</button>
       <button class="tab-btn" data-group="settings">Settings</button>
       <button class="tab-btn admin-only" data-group="admin">Admin</button>
@@ -49,30 +49,30 @@
 
     <!-- ============ LEADS ============ -->
     <section id="tab-leads" class="tab-panel">
-      <p class="page-intro">Families who asked about Code Ninjas and their GBS (Game Building Session). A green
+      <p class="page-intro staff-page-intro">Children coming in for a GBS (Game Building Session), soonest first.</p>
+      <p class="page-intro admin-only">Families who asked about Code Ninjas and their GBS (Game Building Session). A green
         <span class="enrolled-badge">Enrolled</span> means that child is now a Ninja - click it to open their page.</p>
       <div class="panel-header">
         <input type="text" id="leadsSearch" placeholder="Search name, phone, email, comments&hellip;">
         <div class="spacer"></div>
         <span class="selection-count" id="leadsSelectionCount"></span>
         <button class="btn-danger admin-only" id="deleteSelectedLeadsBtn" style="display:none;">Delete Selected</button>
-        <button class="btn-primary" id="addLeadBtn">+ Add a Lead</button>
-        <button class="btn-secondary" id="showDuplicatesBtn" title="Show only leads that share a phone number or email">Show Duplicates</button>
+        <button class="btn-primary admin-only" id="addLeadBtn">+ Add a Lead</button>
+        <button class="btn-secondary admin-only" id="showDuplicatesBtn" title="Show only leads that share a phone number or email">Show Duplicates</button>
         <details class="menu">
           <summary class="btn-secondary">More &#9662;</summary>
           <div class="menu-items">
             <button id="printTotemTagsBtn">Print Totem Tags</button>
-            <button id="importLeadsBtn">Import leads from a CSV file</button>
-            <button id="bulkAddLeadsBtn">Paste many leads at once</button>
+            <button class="admin-only" id="importLeadsBtn">Import leads from a CSV file</button>
+            <button class="admin-only" id="bulkAddLeadsBtn">Paste many leads at once</button>
             <button class="menu-danger admin-only" id="deleteAllLeadsBtn">Delete ALL leads&hellip;</button>
-            <span class="staff-note menu-note">Deleting leads: admins only</span>
           </div>
         </details>
         <input type="file" id="importLeadsFile" accept=".csv" style="display:none;">
       </div>
       <div class="banner" id="leadsImportBanner"></div>
       <!-- The parts of Leads, one at a time (opens on Upcoming GBS). Counts are filled in by loadLeads(). -->
-      <div class="subtabs leads-subtabs" id="leadsSubtabs">
+      <div class="subtabs leads-subtabs admin-only" id="leadsSubtabs">
         <button class="leads-tab-btn active" data-leads-view="upcoming">Upcoming GBS <span class="subtab-count"></span></button>
         <button class="leads-tab-btn" data-leads-view="inquiries">New inquiries <span class="subtab-count"></span></button>
         <button class="leads-tab-btn" data-leads-view="messages">Messages <span class="subtab-count"></span></button>
@@ -117,8 +117,8 @@
           <summary class="btn-secondary">More &#9662;</summary>
           <div class="menu-items">
             <button id="printTotemTagsBeltsBtn">Print Totem Tags</button>
-            <button id="importBeltsBtn">Import belts from a CSV file</button>
-            <button id="bulkAddBeltsBtn">Paste many belt-ups at once</button>
+            <button class="admin-only" id="importBeltsBtn">Import belts from a CSV file</button>
+            <button class="admin-only" id="bulkAddBeltsBtn">Paste many belt-ups at once</button>
             <button class="menu-danger" id="deleteAllBeltsBtn">Delete ALL belt-ups&hellip;</button>
           </div>
         </details>
@@ -148,9 +148,9 @@
         <div class="spacer"></div>
         <span class="selection-count" id="activeSelectionCount"></span>
         <button class="btn-danger admin-only" id="deleteSelectedActiveBtn" style="display:none;">Delete Selected</button>
-        <button class="btn-primary" id="addActiveBtn">+ Add a Ninja</button>
-        <button class="btn-secondary" id="emailParentsBtn" title="Write one email to the parents of the ticked Ninjas, a day, or everyone - opens in Outlook">&#9993; Email parents</button>
-        <button class="btn-secondary" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days)">Import from MyStudio</button>
+        <button class="btn-primary admin-only" id="addActiveBtn">+ Add a Ninja</button>
+        <button class="btn-secondary admin-only" id="emailParentsBtn" title="Write one email to the parents of the ticked Ninjas, a day, or everyone - opens in Outlook">&#9993; Email parents</button>
+        <button class="btn-secondary admin-only" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days)">Import from MyStudio</button>
         <details class="menu">
           <summary class="btn-secondary">Print &#9662;</summary>
           <div class="menu-items">
@@ -158,17 +158,16 @@
             <button id="printBeltListActiveBtn" title="Ticked Ninjas, or everyone shown">Belt list (names and belts)</button>
           </div>
         </details>
-        <details class="menu">
+        <details class="menu admin-only">
           <summary class="btn-secondary">More &#9662;</summary>
           <div class="menu-items">
             <button id="bulkAddActiveBtn">Paste many Ninjas at once</button>
             <button class="menu-danger admin-only" id="deleteAllActiveBtn">Delete the WHOLE roster&hellip;</button>
-            <span class="staff-note menu-note">Taking Ninjas off the roster: admins only</span>
           </div>
         </details>
         <input type="file" id="importActiveFile" accept=".csv" style="display:none;">
       </div>
-      <details class="help">
+      <details class="help admin-only">
         <summary>How importing from MyStudio works</summary>
         <p>In MyStudio: <b>Class schedule &rarr; Export &rarr; next 14 days</b>, then press <b>Import from MyStudio</b> here
           and pick that file. Nothing changes straight away: a window lists new Ninjas (with their parent), class
@@ -347,22 +346,21 @@
 
     <!-- ============ SETTINGS ============ -->
     <section id="tab-settings" class="tab-panel">
-      <div class="settings-card">
+      <!-- Regular accounts only see "Your account" on this page. -->
+      <div class="settings-card admin-only">
         <h2>Lists used in the forms</h2>
         <p class="muted">One value per line. These populate the dropdowns in the Add forms.</p>
         <p class="muted"><strong>Belt Colors</strong> order matters - list them lowest to highest.
           That order is what the Rewards owed list uses to work out how many levels someone progressed.</p>
-        <p class="staff-note">Only an admin can change these lists. Ask an admin if something needs adding.</p>
         <div id="settingsFields"></div>
         <button class="btn-primary admin-only" id="saveSettingsBtn">Save Settings</button>
         <div class="banner" id="settingsBanner"></div>
       </div>
-      <div class="settings-card">
+      <div class="settings-card admin-only">
         <h2>Message templates</h2>
         <p class="muted">The ready-made messages under <b>Start from</b> in the Email parents window, shared by the whole
           team. Fill-ins: <b>{parent}</b>, <b>{ninja}</b>, <b>{day}</b>, <b>{time}</b>. Anything in [square brackets] gets a
           box to fill in when the message is sent.</p>
-        <p class="staff-note">Only an admin can add or change templates.</p>
         <div id="templateList"></div>
         <button class="btn-secondary admin-only" id="addTemplateBtn" type="button">+ Add a template</button>
         <div class="settings-field template-missed-text">

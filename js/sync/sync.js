@@ -19,6 +19,10 @@ import { setProfile } from "../core/role.js";
 const OVERLAP_MS = 120000;   // re-ask for the last 2 minutes each time, in case a change committed late
 const PAGE = 1000;
 const CHUNK = 400;
+// Regular accounts may see only some of these rows (upcoming GBS; no messages), and which ones changes
+// without the row changing: a GBS passes, or a lead is deleted or given another date. So for them
+// the whole (short) list is fetched every round and rows no longer in it are dropped here.
+const LIMITED_TABLES = ["leads", "lead_messages"];
 
 // The website was updated but the shared database wasn't (supabase/schema.sql not run yet):
 // say exactly that instead of "not found".
@@ -69,6 +73,7 @@ export class Sync {
     this._lockedListeners = [];
     this._refusals = [];        // messages from the server for changes it refused this round
     this.profile = null;        // { email, role, locked } from the server
+    this._pulledAs = null;      // the role the last completed pull was made with
     this._stopped = false;
   }
 
@@ -166,7 +171,10 @@ export class Sync {
     for (const one of part) await this._send([one], sendFn, undo);
   }
 
-  _refused(error) { this._refusals.push(String((error && error.message) || "The server refused a change.")); }
+  _refused(error) {
+    const text = String((error && error.message) || "The server refused a change.");
+    this._refusals.push(/row-level security|permission denied/i.test(text) ? "Only an admin can do that." : text);
+  }
 
   // Put the server's copy of one row back here (or remove it here if the server has none).
   async _restoreFromServer(table, key, error) {
@@ -290,9 +298,9 @@ export class Sync {
   }
 
   // ------------------------------------------------------------------ receiving
-  async _fetchAll(table) {
+  async _fetchAll(table, whole = false) {
     const { pk } = SYNC_TABLES[table];
-    const filter = this.since
+    const filter = this.since && !whole
       ? `&updated_at=gte.${encodeURIComponent(this.since)}`
       : (table === "settings" ? "" : "&deleted=eq.false");
     const rows = [];
@@ -306,18 +314,39 @@ export class Sync {
 
   async _pull() {
     const fetched = {};
-    for (const table of Object.keys(SYNC_TABLES)) fetched[table] = await this._fetchAll(table);
+    const role = this.profile ? this.profile.role : "admin";
+    // Someone just made an admin needs the leads they couldn't see before, too.
+    const whole = role !== "admin" || (this._pulledAs && this._pulledAs !== role) ? LIMITED_TABLES : [];
+    const firstTime = !this.since;
+    for (const table of Object.keys(SYNC_TABLES)) fetched[table] = await this._fetchAll(table, whole.includes(table));
     // From here on there are no awaits: nothing can change underneath us while we merge.
     let newest = 0, changes = 0;
     for (const table of Object.keys(SYNC_TABLES)) {
+      if (whole.includes(table)) changes += this._dropUnseen(table, fetched[table]);
       changes += this._merge(table, fetched[table]);
+      if (whole.includes(table) && !firstTime) continue;   // old rows: they say nothing about "newest change"
       for (const r of fetched[table]) newest = Math.max(newest, Date.parse(r.updated_at) || 0);
     }
     if (newest) this.since = new Date(Math.max(newest - OVERLAP_MS, 0)).toISOString();
     else if (!this.since) this.since = new Date(this.now() - OVERLAP_MS).toISOString();
+    this._pulledAs = role;
     takeDirty();
     this.remoteChanges = changes;
     if (changes) this._remoteListeners.forEach((fn) => fn(changes));
+  }
+
+  // Removes the rows the server used to show this person but no longer does.
+  _dropUnseen(table, rows) {
+    const { pk } = SYNC_TABLES[table];
+    const seen = new Set(rows.map((r) => r[pk]));
+    let gone = 0;
+    for (const key of [...this.known[table].keys()]) {
+      if (seen.has(key)) continue;
+      conn.run(`DELETE FROM ${table} WHERE ${pk} = ?`, [key]);
+      this.known[table].delete(key);
+      gone++;
+    }
+    return gone;
   }
 
   _merge(table, rows) {

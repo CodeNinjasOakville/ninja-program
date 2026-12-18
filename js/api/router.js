@@ -8,6 +8,7 @@
 import { conn, dataVersion, takeDirty } from "../core/db.js";
 import { ApiError } from "../lib/util.js";
 import { linkEverything } from "../lib/ninjas.js";
+import { isAdmin } from "../core/role.js";
 
 const routes = [];
 let changeListener = () => {};
@@ -18,7 +19,7 @@ let linkedAt = -1; // dataVersion() when every sheet was last checked against th
 function keepLinksCurrent() {
   if (linkedAt === dataVersion()) return;
   try {
-    conn.transaction(() => linkEverything(conn));
+    conn.transaction(() => linkEverything(conn, { recordsToo: isAdmin() }));
   } catch (error) {
     // Linking is a tidy-up. If it fails, the screens must still show everything.
     console.error("Could not link the sheets to their Ninjas:", error);

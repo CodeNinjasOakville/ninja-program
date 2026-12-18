@@ -5,7 +5,7 @@ import { ApiError, nonBlankLines, pyStr, splitBulkLine, todayISO } from "../lib/
 import { readDicts } from "../lib/csv.js";
 import { sortLeadsByGbs } from "../lib/gbs_sort.js";
 import { emailKey, phoneKey } from "../lib/ninjas.js";
-import { requireAdmin } from "../core/role.js";
+import { isAdmin, requireAdmin } from "../core/role.js";
 
 export const LEAD_FIELDS = [
   "ninja_name", "parent_name", "phone_number", "email", "age",
@@ -113,11 +113,19 @@ route("GET", "/api/leads", ({ query }) => {
   // enrolled: the lead became a Ninja who has classes now (linked by js/lib/ninjas.js).
   const enrolled = new Set(conn.all("SELECT DISTINCT ninja_uid FROM active_ninjas WHERE ninja_uid IS NOT NULL").map((r) => r.ninja_uid));
   rows = rows.map((r) => ({ ...r, enrolled: !!r.ninja_uid && enrolled.has(r.ninja_uid) }));
+  if (!isAdmin()) {
+    // Regular accounts: upcoming GBS only, without email addresses. (The shared database only sends
+    // them those leads; this covers one that has passed since the last sync.)
+    return sortLeadsByGbs(rows, todayISO())
+      .filter((r) => r.gbs_group === "upcoming" && r.inquiry_status !== "new")
+      .map((r) => ({ ...r, email: "" }));
+  }
   return query.sort === "gbs" ? sortLeadsByGbs(rows, todayISO()) : rows;
 });
 
 // A single add warns (409) about a duplicate; the form resends with allow_duplicate to add it anyway.
 route("POST", "/api/leads", ({ body }) => {
+  requireAdmin("add leads");
   if (!body.allow_duplicate && pyStr(body.ninja_name).trim()) {
     const clash = duplicateChecker().find(body);
     if (clash) throw new ApiError(`This looks like a duplicate: ${clash}.`, 409);
@@ -126,6 +134,7 @@ route("POST", "/api/leads", ({ body }) => {
 });
 
 route("POST", "/api/leads/bulk", ({ body }) => {
+  requireAdmin("add leads");
   const lines = nonBlankLines(body.text);
   if (!lines.length) throw new ApiError("No entries were provided.");
   const entries = lines.map((line) => {
@@ -136,6 +145,7 @@ route("POST", "/api/leads/bulk", ({ body }) => {
 });
 
 route("POST", "/api/leads/import", async ({ file }) => {
+  requireAdmin("import leads");
   const raw = await readUpload(file);
   const { fieldnames, records } = readDicts(raw);
   if (!fieldnames) throw new ApiError("CSV has no header row.");
@@ -156,6 +166,7 @@ route("POST", "/api/leads/import", async ({ file }) => {
 });
 
 route("PUT", "/api/leads/:id", ({ params, body }) => {
+  requireAdmin("change leads");
   const existing = conn.get("SELECT * FROM leads WHERE id = ?", [params.id]);
   if (!existing) throw new ApiError("That entry no longer exists.", 404);
 
@@ -172,6 +183,7 @@ route("PUT", "/api/leads/:id", ({ params, body }) => {
 
 // A lead from an inquiry email has been checked: it becomes a normal lead (the original email is kept).
 route("POST", "/api/leads/:id/inquiry-done", ({ params }) => {
+  requireAdmin("work on new inquiries");
   if (!conn.get("SELECT id FROM leads WHERE id = ?", [params.id])) throw new ApiError("That entry no longer exists.", 404);
   conn.run("UPDATE leads SET inquiry_status = '' WHERE id = ?", [params.id]);
   return { ok: true };
@@ -189,6 +201,7 @@ function inquiryIds(body) {
 }
 
 route("POST", "/api/leads/inquiries/done", ({ body }) => {
+  requireAdmin("work on new inquiries");
   const ids = inquiryIds(body);
   conn.transaction(() => ids.forEach((id) => conn.run("UPDATE leads SET inquiry_status = '' WHERE id = ?", [id])));
   return { ok: true, count: ids.length };
@@ -246,6 +259,7 @@ export function messageLeadName(m) {
 // New messages, newest first: lead_name (the lead the CRM says it's from, the card's headline) and
 // the leads with that parent name.
 route("GET", "/api/lead-messages", () => {
+  requireAdmin("see messages from families");
   const leads = conn.all("SELECT id, entry_number, ninja_name, parent_name, gbs_date, gbs_time FROM leads WHERE parent_name IS NOT NULL AND parent_name <> ''");
   return conn.all("SELECT id, from_name, received, body, reply_link, original, created_at FROM lead_messages WHERE status = 'new' ORDER BY id DESC")
     .map((m) => {
@@ -256,6 +270,7 @@ route("GET", "/api/lead-messages", () => {
 
 // Every new message dealt with at once: they leave the list (they are kept).
 route("POST", "/api/lead-messages/done-all", () => {
+  requireAdmin("work on messages from families");
   const count = conn.get("SELECT COUNT(*) AS c FROM lead_messages WHERE status = 'new'").c;
   conn.run("UPDATE lead_messages SET status = '' WHERE status = 'new'");
   return { ok: true, count };
@@ -263,6 +278,7 @@ route("POST", "/api/lead-messages/done-all", () => {
 
 // Someone has dealt with the message: it leaves the list (it is kept).
 route("POST", "/api/lead-messages/:id/done", ({ params }) => {
+  requireAdmin("work on messages from families");
   if (!conn.get("SELECT id FROM lead_messages WHERE id = ?", [params.id])) throw new ApiError("That message no longer exists.", 404);
   conn.run("UPDATE lead_messages SET status = '' WHERE id = ?", [params.id]);
   return { ok: true };

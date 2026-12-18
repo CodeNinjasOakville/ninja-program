@@ -73,7 +73,7 @@ export function initAccountPanel({ client, sync, signOut, refreshApp }) {
   function refresh() {
     const admin = getProfile().role === "admin";
     who.replaceChildren(`Signed in as ${client.email || "(unknown)"}`, h("span", { class: "role-badge" + (admin ? " admin" : "") }, admin ? "Admin" : "Regular account"),
-      admin ? "" : h("span", { class: "muted" }, " - some things (deleting leads, taking Ninjas off the roster, Settings, Drive folders) are for admins only."));
+      admin ? "" : h("span", { class: "muted" }, " - you can see the schedule, rewards, upcoming GBS and Drive folders. Everything else is for admins."));
     const s = sync.state;
     syncLine.textContent = s === "error"
       ? `Not synced: ${sync.lastError ? sync.lastError.message : "unknown problem"} Your changes are kept on this screen and will be retried.`

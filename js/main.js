@@ -162,8 +162,12 @@ async function begin(client, sync, store) {
 
   initAccountPanel({ client, sync, signOut, refreshApp: () => window.ninjaReload() });
   window.ninjaAdminPanel = initAdminPanel({ client, sync, refreshApp: () => window.ninjaReload() });
-  // Made admin / regular on the Admin page by someone else: show or hide the admin-only buttons now.
-  onProfileChange(() => { if (window.ninjaApplyRole) window.ninjaApplyRole(); });
+  // Made admin / regular on the Admin page by someone else: show or hide the admin-only buttons
+  // now, and redraw the screens (regular accounts see fewer leads and no email addresses).
+  onProfileChange(() => {
+    if (window.ninjaApplyRole) window.ninjaApplyRole();
+    refreshWhenIdle();
+  });
   initHelpPage();
   startAutoLock(signOut);
 }

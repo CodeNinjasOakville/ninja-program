@@ -415,13 +415,13 @@ async function openNinjaProfile({ uid, name }) {
   // ---- What you can do
   const actions = document.getElementById("profileActions");
   actions.innerHTML = "";
-  const action = (text, primary, fn) => {
-    const b = el("button", { class: primary ? "btn-primary" : "btn-secondary", type: "button", text });
+  const action = (text, primary, fn, adminOnly = false) => {
+    const b = el("button", { class: (primary ? "btn-primary" : "btn-secondary") + (adminOnly ? " admin-only" : ""), type: "button", text });
     b.addEventListener("click", () => { closeNinjaProfile(); fn(); });
     actions.appendChild(b);
   };
   const row = ninja.classes[0] ? { ...ninja.classes[0], name: ninja.name } : { name: ninja.name, ninja_uid: ninja.uid };
-  action("Edit (name, parent, classes, belt)", false, () => openActiveModal(row));
+  action("Edit (name, parent, classes, belt)", false, () => openActiveModal(row), true);
   action("Record a belt-up", false, () => {
     openBeltModal(null);
     document.getElementById("bf_name").value = ninja.name;
@@ -455,7 +455,7 @@ async function openNinjaProfile({ uid, name }) {
   ninja.leads.forEach((l) => family.push(el("div", { class: "muted profile-line",
     text: `Came from lead #${l.entry_number}` + (l.gbs_date ? ` (GBS ${l.gbs_date})` : "") })));
   body.appendChild(profileCard("Parent / family", family,
-    "No parent details yet. Press Edit to add them (importing from MyStudio fills them in too)."));
+    isAdminNow() ? "No parent details yet. Press Edit to add them (importing from MyStudio fills them in too)." : "No parent details yet. An admin can add them."));
 
   const classes = el("div", { class: "sessions-cell" });
   sortSessions(ninja.classes).forEach((c) => classes.appendChild(sessionPill(c)));
@@ -663,10 +663,10 @@ function renderActiveSchedule(rows, allRows) {
       generateTotemTagsByName(uniqueNames(dayRows.map((r) => r.name)), "activeImportBanner");
     });
     dayActions.appendChild(dayTagBtn);
-    const dayEmailBtn = el("button", { class: "day-tag-btn", title: `Email the parents of everyone on ${day}`, text: "Email" });
+    const dayEmailBtn = el("button", { class: "day-tag-btn admin-only", title: `Email the parents of everyone on ${day}`, text: "Email" });
     dayEmailBtn.addEventListener("click", () => openEmailParents("day:" + day));
     dayActions.appendChild(dayEmailBtn);
-    const dayMissedBtn = el("button", { class: "day-tag-btn", title: `Text or email the parents of Ninjas who missed a ${day} class`, text: "Missed" });
+    const dayMissedBtn = el("button", { class: "day-tag-btn admin-only", title: `Text or email the parents of Ninjas who missed a ${day} class`, text: "Missed" });
     dayMissedBtn.addEventListener("click", () => openEmailParents("missed", day));
     dayActions.appendChild(dayMissedBtn);
     head.appendChild(dayActions);
@@ -723,9 +723,8 @@ function renderActiveSchedule(rows, allRows) {
               notesBtn.addEventListener("click", () => openJrNotes(row.name));
               actions.appendChild(notesBtn);
             }
-            const editBtn = el("button", { class: "btn-icon btn-edit", title: "Edit / move", text: "\u270e" });
+            const editBtn = el("button", { class: "btn-icon btn-edit admin-only", title: "Edit / move", text: "\u270e" });
             editBtn.addEventListener("click", () => openActiveModal(row));
-            // Admins only (taking Ninjas off the roster); regular accounts move classes in the Edit window.
             const delBtn = el("button", { class: "btn-icon admin-only", title: "Remove (admins only)", text: "\u2716" });
             delBtn.addEventListener("click", async () => {
               const message = others.length
@@ -943,7 +942,7 @@ async function loadActiveNinjas(options) {
 
     const actionsCell = el("td", { class: "actions-cell" });
 
-    const editBtn = el("button", { class: "btn-icon btn-edit", title: "Edit name / classes", text: "\u270e" });
+    const editBtn = el("button", { class: "btn-icon btn-edit admin-only", title: "Edit name / classes", text: "\u270e" });
     editBtn.addEventListener("click", () => openActiveModal(person.sessions[0]));
     actionsCell.appendChild(editBtn);
 
@@ -1150,6 +1149,7 @@ function renderMissedList() {
 }
 
 function openEmailParents(preferred, missedDay) {
+  if (!isAdminNow()) return; // emailing and messaging parents is for admins
   const mail = window.ninjaParentEmail;
   const scopes = emailScopes();
   const who = document.getElementById("emailWho");
@@ -2368,6 +2368,7 @@ function fillBeltSelect(current) {
 }
 
 async function openActiveModal(row) {
+  if (!isAdminNow()) return; // regular accounts only look at the schedule
   hideBanner("activeFormError");
   refreshTimeSlotSuggestions();
 
@@ -2539,13 +2540,13 @@ function upcomingLeadCard(row, flags) {
   const head = el("div", { class: "gbs-card-head" });
   head.appendChild(el("div", { class: "gbs-time" + (row.gbs_time ? "" : " missing"), text: row.gbs_time || "Time not set" }));
   const tools = el("div", { class: "gbs-card-tools" });
-  const box = el("input", { type: "checkbox", title: "Select (for totem tags or delete)" });
+  const box = el("input", { type: "checkbox", title: isAdminNow() ? "Select (for totem tags or delete)" : "Select (for totem tags)" });
   box.checked = leadsSelected.has(row.id);
   box.addEventListener("change", () => {
     if (box.checked) leadsSelected.add(row.id); else leadsSelected.delete(row.id);
     updateLeadsSelectionUI();
   });
-  const editBtn = el("button", { class: "btn-icon btn-edit", type: "button", title: "Edit this lead", text: "\u270e" });
+  const editBtn = el("button", { class: "btn-icon btn-edit admin-only", type: "button", title: "Edit this lead", text: "\u270e" });
   editBtn.addEventListener("click", () => openLeadModal(row));
   tools.append(box, editBtn);
   head.appendChild(tools);
@@ -2583,7 +2584,7 @@ function upcomingLeadCard(row, flags) {
   // Things to sort out before they arrive
   const warnings = [];
   if (!row.gbs_time) warnings.push("No GBS time");
-  if (!row.phone_number && !row.email) warnings.push("No phone or email");
+  if (!row.phone_number && !row.email) warnings.push(isAdminNow() ? "No phone or email" : "No phone number");
   if (!row.staff_name) warnings.push("No staff assigned");
   if (warnings.length) card.appendChild(el("div", { class: "gbs-warnings" }, warnings.map((w) => el("span", { text: "⚠ " + w }))));
 
@@ -2607,7 +2608,7 @@ function renderUpcomingLeads(rows, flags, emptyText) {
   const week = rows.filter((r) => gbsDayLabel(r.gbs_day).days < 7).length;
   box.appendChild(el("div", { class: "gbs-upcoming-head" }, [
     el("h3", { text: `Upcoming GBS (${rows.length})` }),
-    el("span", { class: "muted", text: `${week} in the next 7 days · soonest first · tap a phone number or email to contact the parent` }),
+    el("span", { class: "muted", text: `${week} in the next 7 days · soonest first` + (isAdminNow() ? " · tap a phone number or email to contact the parent" : "") }),
   ]));
   let day = null, group = null;
   rows.forEach((row) => {
@@ -3021,7 +3022,8 @@ async function loadLeads() {
     if (p) phoneCounts[p] = (phoneCounts[p] || 0) + 1;
     if (e) emailCounts[e] = (emailCounts[e] || 0) + 1;
   });
-  const isDupPhone = (r) => phoneCounts[leadPhoneKey(r.phone_number)] > 1;
+  // (Only admins see duplicates: they are the ones who sort them out.)
+  const isDupPhone = (r) => isAdminNow() && phoneCounts[leadPhoneKey(r.phone_number)] > 1;
   const isDupEmail = (r) => emailCounts[leadEmailKey(r.email)] > 1;
   const isDuplicate = (r) => isDupPhone(r) || isDupEmail(r);
 
@@ -3046,7 +3048,7 @@ async function loadLeads() {
   const upcoming = sortedByGbs ? rows.filter((r) => r.gbs_group === "upcoming" && r.gbs_day && !inquiries.includes(r)) : [];
   renderUpcomingLeads(upcoming, flags, searching ? "No upcoming GBS match this search." : "No GBS coming up.");
   renderInquiryLeads(inquiries, flags, searching ? "No new inquiries match this search." : "No new inquiries to follow up.");
-  renderLeadMessages(new Map(allRows.map((r) => [r.id, r])), search);
+  if (isAdminNow()) renderLeadMessages(new Map(allRows.map((r) => [r.id, r])), search);
   setLeadsCount("upcoming", upcoming.length);
   setLeadsCount("inquiries", inquiries.length, true);
 
@@ -3213,7 +3215,9 @@ document.getElementById("printTotemTagsBtn").addEventListener("click", async () 
   } else {
     const ok = await confirmDialog(
       "Print Totem Tags",
-      "Nothing is selected, so this will print a tag for every Ninja currently in the Leads list. Continue?"
+      isAdminNow()
+        ? "Nothing is selected, so this will print a tag for every Ninja currently in the Leads list. Continue?"
+        : "Nothing is selected, so this will print a tag for every upcoming GBS. Continue?"
     );
     if (!ok) return;
     payload = { all: true };
@@ -3291,6 +3295,7 @@ function buildLeadForm(row) {
 }
 
 function openLeadModal(row) {
+  if (!isAdminNow()) return; // regular accounts only look at upcoming GBS
   // Called as a click handler it receives an Event, not a row.
   row = row && row.id !== undefined ? row : null;
   editingLeadId = row ? row.id : null;
@@ -4638,6 +4643,8 @@ window.ninjaApplyRole = function () {
   const admin = isAdminNow();
   document.body.classList.toggle("is-admin", admin);
   document.body.classList.toggle("is-staff", !admin);
+  document.getElementById("leadsTabBtn").textContent = admin ? "Leads" : "Upcoming GBS";
+  if (!admin) { leadsView = "upcoming"; leadsDuplicatesOnly = false; applyLeadsView(); }
   document.querySelectorAll("#settingsFields textarea").forEach((t) => { t.readOnly = !admin; });
   document.querySelectorAll("#templateList input, #templateList textarea, #missedTextSetting").forEach((t) => { t.readOnly = !admin; });
   if (!admin && document.querySelector('.tab-btn[data-group="admin"].active')) showPage("ninjas");

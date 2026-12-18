@@ -255,14 +255,89 @@ begin
 end $$;
 grant usage, select on all sequences in schema public to authenticated;
 
+-- Regular accounts see only part of Leads: GBS that are today or later (Toronto date), read-only.
+-- New inquiries, past and undated leads, and families' text messages are for admins.
+--
+-- GBS Date is free text, so it is read the same way as parseGbsDate in js/lib/gbs_sort.js.
+-- Keep the two the same: a date only one of them can read would show for admins but not for staff.
+create or replace function public.gbs_date_of(y integer, m integer, d integer) returns date
+language plpgsql immutable as $$
+begin
+  if y is null or m is null or d is null or y not between 1900 and 2200 or m not between 1 and 12 or d < 1 then return null; end if;
+  if d > extract(day from (make_date(y, m, 1) + interval '1 month' - interval '1 day')) then return null; end if;
+  return make_date(y, m, d);
+end $$;
+
+create or replace function public.gbs_day(value text, today date) returns date
+language plpgsql immutable set search_path = public as $$
+declare
+  t text := lower(btrim(coalesce(value, ''), E' \t\r\n'));
+  p text[]; y integer; m integer; d integer; swap integer;
+begin
+  if t = '' then return null; end if;
+  t := regexp_replace(t, '^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*', '');
+  t := btrim(regexp_replace(t, '[t\s]\d{1,2}:\d{2}.*$', ''), E' \t\r\n');
+
+  p := regexp_match(t, '^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$');                       -- 2026-01-02
+  if p is not null then return public.gbs_date_of(p[1]::int, p[2]::int, p[3]::int); end if;
+
+  p := regexp_match(t, '^(\d{5})$');                                                   -- Excel day number
+  if p is not null then
+    if p[1]::int > 30000 and p[1]::int < 80000 then return date '1899-12-30' + p[1]::int; end if;
+    return null;
+  end if;
+
+  p := regexp_match(t, '^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2,4}))?$');                -- 1/2/2026, 13/1
+  if p is not null then
+    m := p[1]::int; d := p[2]::int; y := p[3]::int;
+    if m > 12 and d <= 12 then swap := m; m := d; d := swap; end if;
+  else
+    p := regexp_match(t, '^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(\d{2,4}))?$');   -- Jan 2, 2026
+    if p is null then
+      p := regexp_match(t, '^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]+)\.?,?(?:[\s-]+(\d{2,4}))?$');   -- 2 Jan 2026
+      if p is null then return null; end if;
+      p := array[p[2], p[1], p[3]];
+    end if;
+    m := array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], left(p[1], 3));
+    if m is null then return null; end if;
+    d := p[2]::int; y := p[3]::int;
+  end if;
+
+  if y is null then   -- no year typed: the year that puts it closest to today
+    return (select c.day from (select g as yr, public.gbs_date_of(g, m, d) as day
+              from generate_series(extract(year from today)::int - 1, extract(year from today)::int + 1) g) c
+            where c.day is not null order by abs(c.day - today), c.yr limit 1);
+  end if;
+  return public.gbs_date_of(case when y < 100 then 2000 + y else y end, m, d);
+end $$;
+
+alter table public.leads add column if not exists inquiry_status text default '';   -- used by the policy below
+drop policy if exists team_all on public.leads;
+drop policy if exists admins_all on public.leads;
+create policy admins_all on public.leads for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+drop policy if exists staff_upcoming on public.leads;
+create policy staff_upcoming on public.leads for select to authenticated
+  using ((select public.is_member()) and not deleted and coalesce(inquiry_status, '') <> 'new'
+         and public.gbs_day(gbs_date, (now() at time zone 'America/Toronto')::date) >= (now() at time zone 'America/Toronto')::date);
+drop policy if exists team_all on public.lead_messages;
+drop policy if exists admins_all on public.lead_messages;
+create policy admins_all on public.lead_messages for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
 -- Admin-only changes, refused for regular accounts even if someone gets around the app's buttons.
 -- (Deleting = setting deleted to true; the app never really erases rows.)
---  * leads: deleting a lead or inquiry
---  * ninjas / families: deleting a Ninja or family record
---  * settings: any change, except the answers to "which Ninja is this?" from Fill in belts
---    (belt_name_links), and the starter lists on a brand-new database
+--  * ninjas / active_ninjas (the schedule): a regular account can't add or delete any. The only thing
+--    it can change is the belt, because recording a belt-up moves the Ninja's belt. Anything else it
+--    sends is ignored and the saved value kept, so an out-of-date copy of a class in someone's
+--    browser can't undo an admin's change when they record a belt-up.
+--  * families: no changes
+--  * settings: no changes, except the answers to "which Ninja is this?" (belt_name_links), and the
+--    starter lists on a brand-new database
+-- (Leads and messages are covered by the policies above.)
 create or replace function public.guard_admin_only() returns trigger
 language plpgsql set search_path = public as $$
+declare kept_belt text;
 begin
   if public.acting_as_admin() then return new; end if;
   if tg_table_name = 'settings' then
@@ -273,40 +348,34 @@ begin
       return new;
     end if;
     raise exception 'Only an admin can change the settings (%).', new.key using errcode = '42501';
-  end if;
-  if tg_op = 'UPDATE' and new.deleted and not old.deleted then
-    raise exception 'Only an admin can delete %.',
-      case tg_table_name when 'leads' then 'leads' when 'ninjas' then 'Ninja records' else 'family records' end
-      using errcode = '42501';
-  end if;
-  return new;
-end $$;
-drop trigger if exists guard_admin_only on public.leads;
-create trigger guard_admin_only before update on public.leads for each row execute function public.guard_admin_only();
-drop trigger if exists guard_admin_only on public.ninjas;
-create trigger guard_admin_only before update on public.ninjas for each row execute function public.guard_admin_only();
-drop trigger if exists guard_admin_only on public.families;
-create trigger guard_admin_only before update on public.families for each row execute function public.guard_admin_only();
-drop trigger if exists guard_admin_only on public.settings;
-create trigger guard_admin_only before insert or update on public.settings for each row execute function public.guard_admin_only();
-
--- The roster: a regular account may remove one of a Ninja's classes (moving them to another
--- class), but not their LAST class, which would take the Ninja off the roster. Checked after the
--- whole save, so "add Tuesday, remove Monday" in one go is fine.
-create or replace function public.guard_roster() returns trigger
-language plpgsql set search_path = public as $$
-begin
-  if new.deleted and not old.deleted and not public.acting_as_admin()
-     and not exists (select 1 from public.active_ninjas a
-                     where not a.deleted and a.id <> new.id
-                       and ((new.ninja_uid is not null and a.ninja_uid = new.ninja_uid)
-                         or (new.ninja_uid is null and lower(trim(a.name)) = lower(trim(new.name))))) then
+  elsif tg_table_name = 'families' then
+    raise exception 'Only an admin can change parent details.' using errcode = '42501';
+  elsif tg_op = 'INSERT' then
+    -- The app saves Ninja records as "insert or update", so one that exists goes on to the update below.
+    if tg_table_name = 'ninjas' then
+      if exists (select 1 from public.ninjas n where n.uid = new.uid) then return new; end if;
+    end if;
+    raise exception 'Only an admin can add Ninjas or classes (%).', new.name using errcode = '42501';
+  elsif new.deleted and not old.deleted then
     raise exception 'Only an admin can take a Ninja off the roster (%).', new.name using errcode = '42501';
   end if;
-  return null;
+  kept_belt := new.belt;
+  new := old;
+  new.belt := kept_belt;
+  return new;
 end $$;
+-- Replaced by guard_admin_only and the policies above.
+drop trigger if exists guard_admin_only on public.leads;
 drop trigger if exists guard_roster on public.active_ninjas;
-create trigger guard_roster after update on public.active_ninjas for each row execute function public.guard_roster();
+drop function if exists public.guard_roster();
+do $$
+declare t text;
+begin
+  foreach t in array array['ninjas', 'active_ninjas', 'families', 'settings'] loop
+    execute format('drop trigger if exists guard_admin_only on public.%I', t);
+    execute format('create trigger guard_admin_only before insert or update on public.%I for each row execute function public.guard_admin_only()', t);
+  end loop;
+end $$;
 
 -- What the app asks at sign-in and every sync: am I an admin, am I locked?
 create or replace function public.my_profile() returns jsonb

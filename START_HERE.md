@@ -66,7 +66,7 @@ In Supabase: **Authentication → Users → Add user → Create new user**.
 - To remove someone later: same page, delete the user.
 - **Make yourself the admin** (once): left menu **SQL Editor** → New query → paste this with YOUR email, then click Run:
   `update public.profiles set role = 'admin' where email = 'you@example.com';`
-  Everyone else is a regular account (they can do the everyday work, but not delete leads or Ninjas, change Settings or Drive folders). You can make others admins later on the app's **Admin** page.
+  Everyone else is a regular account (they see the schedule, rewards, upcoming GBS and Drive folders; emailing, leads, adding Ninjas and Settings are for admins). You can make others admins later on the app's **Admin** page.
 
 ## PART G — First sign-in and moving in your old data (you, once)
 1. Open your website address. You should see a **Sign in** box. Enter your email and password.
