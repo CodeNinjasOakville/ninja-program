@@ -6,6 +6,9 @@ import { route } from "./router.js";
 import { ApiError, pyStr } from "../lib/util.js";
 import { nameKey } from "../lib/belt_match.js";
 import { DEFAULT_JR_SKILLS, STATUSES, buildChecklist, parseSkills, summarize } from "../lib/jr_skills.js";
+import { attendanceDays } from "../lib/rewards_by_day.js";
+import { slotStartMinutes } from "../lib/schedule_import.js";
+import { MAX_PAGES, MAX_SKILLS, cardSkills, generateSessionCardsPdf } from "../pdf/session_cards.js";
 
 /** The skills from Settings (the starter list if Settings has none). */
 export function jrSkillList() {
@@ -112,3 +115,39 @@ route("PUT", "/api/jr-skills", ({ body }) => {
 });
 
 const lower = (s) => String(s || "").trim().toLowerCase();
+
+// ---------------- JR session cards (printed, 6 per page) ----------------
+
+/** JR Ninjas who come in on `day`, earliest class first: [{name, time_slot}]. */
+function jrNinjasOn(day) {
+  const seen = new Map();
+  for (const row of conn.all("SELECT * FROM active_ninjas WHERE is_jr = 1 ORDER BY id")) {
+    if (lower(row.day) !== lower(day)) continue;
+    const key = row.ninja_uid || nameKey(row.name);
+    const start = slotStartMinutes(row.time_slot) ?? 9999;
+    if (!seen.has(key) || start < seen.get(key).start) seen.set(key, { name: pyStr(row.name).trim(), time_slot: pyStr(row.time_slot), start });
+  }
+  return [...seen.values()].sort((a, b) => a.start - b.start || a.name.localeCompare(b.name));
+}
+
+// What the Session cards window offers: days with JR classes, every skill, and the skills printed
+// when nobody picks any.
+route("GET", "/api/jr-session-cards/options", () => {
+  const jrClasses = conn.all("SELECT * FROM active_ninjas WHERE is_jr = 1");
+  const days = attendanceDays(jrClasses, getSetting("schedule_days", [])).filter((d) => d.ninjas > 0);
+  const skills = jrSkillList().map((s) => ({ label: s.label, area: s.area }));
+  return { days, skills, picked: cardSkills(skills.map((s) => s.label), []), max_skills: MAX_SKILLS, max_pages: MAX_PAGES };
+});
+
+// Body: {day ("" = blank cards), pages (blank cards only), skills: [names], portal: parent page address}
+route("POST", "/api/jr-session-cards", async ({ body }) => {
+  const day = pyStr(body.day).trim();
+  const skills = cardSkills(jrSkillList(), Array.isArray(body.skills) ? body.skills : []);
+  let names = [];
+  if (day) {
+    names = jrNinjasOn(day).map((p) => p.name);
+    if (!names.length) throw new ApiError(`No JR Ninjas come in on ${day}.`);
+  }
+  const title = day ? `JR Session Cards - ${day}` : "JR Session Cards";
+  return generateSessionCardsPdf({ names, pages: body.pages, skills, portal: pyStr(body.portal).trim(), title });
+});

@@ -156,6 +156,7 @@
           <div class="menu-items">
             <button id="printTotemTagsActiveBtn">Totem tags</button>
             <button id="printBeltListActiveBtn" title="Ticked Ninjas, or everyone shown">Belt list (names and belts)</button>
+            <button id="printSessionCardsBtn" title="JR session cards to fill in after class, 6 per page">JR session cards</button>
           </div>
         </details>
         <details class="menu admin-only">
@@ -820,6 +821,66 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="tagBeltsPrint">Print belt list</button>
         <button class="btn-primary" id="tagBeltsClose">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: JR session cards (printed, 6 per page) ============ -->
+  <div class="modal-overlay" id="cardsModalOverlay">
+    <div class="modal wide">
+      <h2>JR session cards</h2>
+      <p class="muted">A card to fill in after class for each JR Ninja: how they felt (circle a face), what they did,
+        the skills they worked on and a note for the parent. 6 cards per page, with cut lines.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cardsFor">Names on the cards</label>
+          <select id="cardsFor"></select>
+        </div>
+        <div class="field" id="cardsPagesField">
+          <label for="cardsPages">Pages of blank cards</label>
+          <input type="number" id="cardsPages" min="1" max="20" value="1">
+        </div>
+        <div class="field full">
+          <label>Skills to tick on the card <span class="muted" id="cardsSkillCount"></span></label>
+          <div class="hint">Up to 12, from the JR skills checklist (Settings). Your choice is remembered on this computer.</div>
+          <div id="cardsSkills" class="cards-skills"></div>
+          <button type="button" class="link-btn" id="cardsSkillsReset">Back to the usual skills</button>
+        </div>
+      </div>
+      <div class="banner" id="cardsBanner"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="cardsCancel">Close</button>
+        <button class="btn-primary" id="cardsMake">Download cards (PDF)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Parent link (one JR Ninja's parent code + email) ============ -->
+  <div class="modal-overlay" id="parentLinkOverlay">
+    <div class="modal">
+      <h2 id="parentLinkTitle">Parent link</h2>
+      <p class="muted">With this code, the parent page shows this Ninja's JR skills checklist and notes - nothing else,
+        and no other Ninja. Anyone with the code can see them, so send it only to this Ninja's parent.</p>
+      <div class="parent-code-box">
+        <div class="muted">Parent code</div>
+        <div class="parent-code" id="parentLinkCode">&hellip;</div>
+        <div class="muted parent-code-page" id="parentLinkPage"></div>
+      </div>
+      <p class="muted" id="parentLinkTo"></p>
+      <div class="banner" id="parentLinkBanner"></div>
+      <div class="parent-link-actions">
+        <a class="btn-primary" id="parentLinkEmail" href="#" target="_blank" rel="noopener">&#9993; Email the link to the parent</a>
+        <button class="btn-secondary" id="parentLinkCopy" type="button">Copy the message</button>
+      </div>
+      <details class="menu parent-link-more">
+        <summary class="btn-secondary">More &#9662;</summary>
+        <div class="menu-items">
+          <button id="parentLinkNew" type="button">Make a new code (the old one stops working)</button>
+          <button id="parentLinkOff" type="button" class="menu-danger">Turn off parent access</button>
+        </div>
+      </details>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="parentLinkClose">Close</button>
       </div>
     </div>
   </div>

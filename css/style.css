@@ -1084,3 +1084,20 @@ button.enrolled-badge:hover { background: #c6eed7; }
   .session-labels, .session-row { grid-template-columns: 1.2fr 1.2fr 28px 28px 30px; gap: 6px; }
   .email-blanks { grid-template-columns: 1fr; }
 }
+
+/* JR session cards window */
+.cards-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; margin: 6px 0; max-height: 260px; overflow: auto; }
+.cards-skills label { display: flex; gap: 6px; align-items: center; font-weight: normal; font-size: 14px; }
+.cards-skills .cards-area { grid-column: 1 / -1; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-top: 6px; }
+
+/* Parent link window (a JR Ninja's parent code) */
+.jr-parent-btn { margin-left: auto; }
+.parent-code-box { text-align: center; background: #eef7fd; border-radius: 10px; padding: 12px; margin: 12px 0; }
+.parent-code { font-family: Consolas, Menlo, monospace; font-size: 26px; font-weight: 700; letter-spacing: 3px; color: #14213d; margin: 4px 0; user-select: all; }
+.parent-code-page { overflow-wrap: anywhere; font-size: 13px; }
+.parent-link-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.parent-link-actions a.btn-primary { text-decoration: none; display: inline-block; }
+.parent-link-actions a.disabled { opacity: .5; pointer-events: none; }
+.parent-link-more { margin-top: 10px; display: inline-block; }
+.parent-link-more .menu-items { left: 0; right: auto; }
+.jr-toolbar .jr-cards-btn { margin-left: auto; }

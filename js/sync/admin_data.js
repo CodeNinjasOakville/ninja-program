@@ -9,6 +9,7 @@ export const SHEET_NAMES = {
   ninjas: "Ninja records", families: "Families (parents)", active_ninjas: "Roster (classes)", leads: "Leads",
   belt_entries: "Belt-ups", receipts: "Rewards given", jr_notes: "JR notes", jr_skills: "JR skills",
   print_queue: "3D print queue", lead_messages: "Lead messages", settings: "Settings", profiles: "Team members",
+  parent_codes: "Parent codes",
 };
 export const ACTION_NAMES = { added: "Added", changed: "Changed", deleted: "Deleted", restored: "Restored" };
 

@@ -24,6 +24,7 @@ import { isAdmin, getProfile, onProfileChange } from "./core/role.js";
 import { noticeDialog } from "./core/dialog.js";
 import { initHelpPage } from "./help/help_page.js";
 import * as parentEmail from "./lib/parent_email.js";
+import * as parentPortal from "./lib/parent_portal.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./sync/config.js";
 
 // Don't run inside someone else's page (click-jacking). GitHub Pages can't send the header for this.
@@ -98,6 +99,12 @@ async function begin(client, sync, store, updater, kept) {
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
   window.ninjaParentEmail = parentEmail; // "Email parents" window on the Ninjas page (js/app.js)
   window.ninjaRole = { isAdmin, getProfile }; // admin-only buttons in js/app.js
+  // "Parent link" on a JR card: the Ninja's parent code (parent_code / parent_code_off in supabase/schema.sql).
+  window.ninjaParentAccess = {
+    ...parentPortal,
+    code: (uid, makeNew = false) => client.rest("rpc/parent_code", { method: "POST", body: { p_ninja_uid: uid, p_make_new: !!makeNew } }),
+    turnOff: (uid) => client.rest("rpc/parent_code_off", { method: "POST", body: { p_ninja_uid: uid } }),
+  };
 
   let leaving = false;
   async function signOut() {

@@ -27,14 +27,14 @@ A regular account can:
 - look at the **Ninjas** page: the schedule, the list, JR Ninjas and each Ninja's page, with the parent's name and phone number (no email addresses);
 - use **Belts & Rewards**: give rewards, record and correct belt-ups, print certificates, and run the 3D print queue;
 - write **JR notes** and tick JR skills;
-- print totem tags and belt lists;
+- print totem tags, belt lists and JR session cards;
 - see **Upcoming GBS**: the children coming in for a GBS today or later, to look at only;
 - open the **Drive folders**.
 
 Only admins can:
 
 - add Ninjas, change their name, classes or parent details, take them off the roster, and import from MyStudio;
-- email or message parents (**Email parents**, **Email**, **Missed**);
+- email or message parents (**Email parents**, **Email**, **Missed**), and give out parent codes (**Parent link** on a JR card);
 - see **New inquiries**, **Messages** and **Past & other leads**, and add, edit, import or delete leads;
 - import belts from a file or paste many belt-ups at once;
 - add, change or remove **Drive folders**;
@@ -211,6 +211,7 @@ A parent with two Ninjas who both missed gets one message naming both. A Ninja w
 - **Print ▾ → Totem tags** — prints tags for the Ninjas you ticked in the List view, or everyone shown.
 - **Print Tags** at the top of a day on the Schedule — tags for everyone that day.
 - **Print ▾ → Belt list (names and belts)** — a sheet of names and belts for the ticked Ninjas, or everyone shown.
+- **Print ▾ → JR session cards** — cards to fill in after a JR class (see JR session cards below).
 
 Totem tags show the first name and last initial only. After the PDF downloads, a window lists which belt each tag goes on, in the same order as the sheet (left to right, then down). Press **Print belt list** there to print that list too.
 
@@ -237,6 +238,30 @@ Open **Skills checklist** on a JR card. Each skill shows **Needs work**, **Worki
 - Pick the **From notes** choice at the top of the drop-down to go back to the suggestion.
 
 The list of skills, and the words the app looks for in notes, are edited in **Settings → JR skills checklist**.
+
+### JR session cards
+
+A JR session card is a quick paper summary of one class for the parent. Each card has the Code Ninjas logo, a line for the Ninja's name and the date, three faces to circle for how they felt (**Great!**, **Okay**, **Tough day**), a line for what they did, tick boxes for the main JR skills, a **Sensei's note for parents**, and where to see the full checklist online.
+
+1. Press **Print ▾ → JR session cards** on the Ninjas page, or **🖨 Session cards** in the JR Ninjas view.
+2. In **Names on the cards**, pick a day to print a card for each JR Ninja that day (first name and last initial only), or **None** for blank cards and say how many **Pages of blank cards** you want.
+3. Under **Skills to tick on the card**, tick up to 12 skills from the JR skills checklist. Your choice is remembered on this computer; **Back to the usual skills** goes back to the usual 12.
+4. Press **Download cards (PDF)** and print it. There are 6 cards per page, with dotted lines to cut along.
+
+### Parent link and parent codes
+
+Parents can see their own Ninja's **JR skills checklist** and **JR notes** on the parent page, once you give them that Ninja's **parent code**. Each code belongs to one Ninja. Without the right code the page shows nothing, and even with it a parent sees only that one Ninja's first name, belt, checklist and notes: no other Ninja, no parent details, classes or rewards. Admins only.
+
+1. In the JR Ninjas view (or a JR notes window), press **🔗 Parent link** on the Ninja's card. The first time, a code is made for them (like ABCD-EFGH-JKLM).
+2. Press **Email the link to the parent**. Outlook opens a ready-made email to the parent's email on file, with the parent page's address and the code. Check it and press **Send**. (**Copy the message** copies it instead, for example to paste into the CRM.)
+3. The parent opens the page, types the code once, and can tick **Remember the code on this device**.
+
+Under **More ▾** in the same window:
+
+- **Make a new code (the old one stops working)** — if a code was sent to the wrong person or shared. Email the new code to the parent.
+- **Turn off parent access** — the code stops working (for example when a family leaves). Pressing Parent link again later makes a new code.
+
+> Anyone who has a code can see that Ninja's checklist and notes, so only send it to that Ninja's parent. Notes are shown to the parent word for word: write them so they are fine for the parent to read. Making, replacing and turning off codes is in the activity log (the codes themselves are not).
 
 ## The Ninja page (profile)
 
@@ -562,3 +587,11 @@ An admin locked your account on the Admin page. Ask an admin to unlock it, then 
 ### Sign-in says the database needs an upgrade
 
 The website was updated before the shared database. The admin must paste all of supabase/schema.sql into Supabase → SQL Editor and press Run (safe to run again).
+
+### Parent link says the database doesn't have parent codes yet
+
+Parent codes need the newest version of the shared database. The admin pastes all of supabase/schema.sql into Supabase → SQL Editor and presses Run once (safe to run again).
+
+### A parent says their code doesn't work
+
+Check they typed all 12 letters and numbers (dashes and spaces don't matter). If a new code was made or parent access was turned off, the old code no longer works: open **🔗 Parent link** on the Ninja's card and email them the current code.

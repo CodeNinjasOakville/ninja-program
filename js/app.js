@@ -2138,6 +2138,10 @@ function jrCard(person, refresh, opts = {}) {
 
   const foot = el("div", { class: "jr-card-foot" });
   if (person.skills) foot.appendChild(jrChecklist(person, refresh));
+  const parentBtn = el("button", { class: "btn-secondary admin-only jr-parent-btn", type: "button", text: "🔗 Parent link",
+    title: "Email the parent a link and code to see this Ninja's checklist and notes" });
+  parentBtn.addEventListener("click", () => openParentLink(person));
+  foot.appendChild(parentBtn);
   foot.appendChild(openBtn);
   card.appendChild(addBox);
   card.appendChild(foot);
@@ -2201,6 +2205,10 @@ async function loadJrView() {
     };
     chip("all", "All JR Ninjas");
     Object.entries(JR_PRIORITY).forEach(([level, p]) => chip(level, p.chip));
+    const cardsBtn = el("button", { type: "button", class: "btn-secondary jr-cards-btn", text: "🖨 Session cards",
+      title: "Print JR session cards to fill in after class (6 per page)" });
+    cardsBtn.addEventListener("click", openSessionCards);
+    bar.appendChild(cardsBtn);
     container.appendChild(bar);
     container.appendChild(el("div", {
       class: "jr-summary muted",
@@ -2246,6 +2254,206 @@ async function openJrNotes(name) {
 document.getElementById("jrModalClose").addEventListener("click", () => {
   document.getElementById("jrModalOverlay").classList.remove("open");
   if (activeView === "jr") loadJrView();
+});
+
+// ---- JR session cards: printed cards to fill in after class (js/pdf/session_cards.js) ----
+
+const CARDS_SKILLS_KEY = "ninja.cardSkills"; // the skills picked last time on this computer
+let cardsOptions = null; // GET /api/jr-session-cards/options
+
+function savedCardSkills() {
+  try { return JSON.parse(localStorage.getItem(CARDS_SKILLS_KEY)) || []; } catch (_) { return []; }
+}
+
+function pickedCardSkills() {
+  return [...document.querySelectorAll("#cardsSkills input:checked")].map((b) => b.value);
+}
+
+function renderCardSkills(picked) {
+  const box = document.getElementById("cardsSkills");
+  box.innerHTML = "";
+  const max = cardsOptions.max_skills;
+  const count = () => {
+    document.getElementById("cardsSkillCount").textContent = `(${pickedCardSkills().length} of ${max} picked)`;
+  };
+  let area = null;
+  cardsOptions.skills.forEach((s) => {
+    if (s.area !== area) {
+      area = s.area;
+      box.appendChild(el("div", { class: "cards-area", text: area }));
+    }
+    const tick = el("input", { type: "checkbox", value: s.label });
+    tick.checked = picked.includes(s.label);
+    tick.addEventListener("change", () => {
+      if (tick.checked && pickedCardSkills().length > max) {
+        tick.checked = false;
+        showBanner("cardsBanner", `A card has room for ${max} skills. Untick one first.`, "error");
+      } else hideBanner("cardsBanner");
+      count();
+    });
+    box.appendChild(el("label", {}, [tick, document.createTextNode(s.label)]));
+  });
+  count();
+}
+
+function applyCardsFor() {
+  document.getElementById("cardsPagesField").style.display = document.getElementById("cardsFor").value ? "none" : "";
+}
+
+async function openSessionCards() {
+  hideBanner("activeImportBanner");
+  try {
+    cardsOptions = await api("/api/jr-session-cards/options");
+  } catch (error) {
+    showBanner("activeImportBanner", error.message, "error");
+    return;
+  }
+  hideBanner("cardsBanner");
+  const pick = document.getElementById("cardsFor");
+  pick.innerHTML = "";
+  pick.appendChild(el("option", { value: "", text: "None - blank cards to write names on" }));
+  cardsOptions.days.forEach((d) => pick.appendChild(el("option", { value: d.day, text: `JR Ninjas on ${d.day} (${plural(d.ninjas, "card")})` })));
+  const today = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  pick.value = cardsOptions.days.some((d) => d.day === today) ? today : "";
+  document.getElementById("cardsPages").max = String(cardsOptions.max_pages);
+  const labels = cardsOptions.skills.map((s) => s.label);
+  const saved = savedCardSkills().filter((s) => labels.includes(s));
+  renderCardSkills(saved.length ? saved : cardsOptions.picked);
+  applyCardsFor();
+  document.getElementById("cardsModalOverlay").classList.add("open");
+}
+
+document.getElementById("printSessionCardsBtn").addEventListener("click", () => {
+  document.querySelectorAll("details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  openSessionCards();
+});
+document.getElementById("cardsFor").addEventListener("change", applyCardsFor);
+document.getElementById("cardsSkillsReset").addEventListener("click", () => {
+  try { localStorage.removeItem(CARDS_SKILLS_KEY); } catch (_) { /* storage blocked */ }
+  hideBanner("cardsBanner");
+  renderCardSkills(cardsOptions.picked);
+});
+document.getElementById("cardsCancel").addEventListener("click", () => {
+  document.getElementById("cardsModalOverlay").classList.remove("open");
+});
+document.getElementById("cardsMake").addEventListener("click", async () => {
+  const button = document.getElementById("cardsMake");
+  const skills = pickedCardSkills();
+  try { localStorage.setItem(CARDS_SKILLS_KEY, JSON.stringify(skills)); } catch (_) { /* storage blocked */ }
+  const day = document.getElementById("cardsFor").value;
+  const portal = window.ninjaParentAccess ? window.ninjaParentAccess.parentPageUrl(location.href).replace(/^https?:\/\//, "") : "";
+  button.disabled = true;
+  try {
+    const result = await api("/api/jr-session-cards", { method: "POST", body: JSON.stringify({
+      day, pages: Number(document.getElementById("cardsPages").value) || 1, skills, portal,
+    }) });
+    openDownload(result);
+    showBanner("cardsBanner", day
+      ? `Downloaded: ${plural(result.named, "card")} for ${day}` + (result.count > result.named ? ` and ${plural(result.count - result.named, "blank card")} to fill the last page.` : ".")
+      : `Downloaded ${plural(result.pages, "page")} of blank cards (${result.count} cards).`, "success");
+  } catch (error) {
+    showBanner("cardsBanner", error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// ---- Parent link: a JR Ninja's parent code, and the email that sends it (admins only) ----
+// The code is made and checked by the shared database (parent_code / parent_view in
+// supabase/schema.sql); with it, parent.html shows only this Ninja's checklist and notes.
+
+let parentLink = null; // { uid, name, family, code }
+
+function parentLinkError(error) {
+  const missing = error && (error.status === 404 || error.code === "PGRST202" || /could not find the function/i.test(error.message || ""));
+  return missing
+    ? "The shared database doesn't have parent codes yet. Run supabase/schema.sql in Supabase (SQL Editor) once, then try again."
+    : (error && error.message) || "Something went wrong.";
+}
+
+function renderParentLink() {
+  const access = window.ninjaParentAccess;
+  const mail = window.ninjaParentEmail;
+  const { name, family, code } = parentLink;
+  const page = access.parentPageUrl(location.href);
+  document.getElementById("parentLinkCode").textContent = code || "…";
+  document.getElementById("parentLinkPage").textContent = "Parent page: " + page;
+  const emails = mail.splitEmails(family && family.email);
+  document.getElementById("parentLinkTo").textContent = emails.length
+    ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}). You check it and press Send in Outlook.`
+    : "There is no parent email on file for this Ninja, so the email opens without an address: type it in, or add it with Edit on the Ninja's page first.";
+  const message = access.parentLinkEmail({ ninja: name, parent: family && family.name, link: page, code });
+  let choice = "office";
+  try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
+  if (!mail.OUTLOOK_CHOICES[choice]) choice = "office";
+  const link = document.getElementById("parentLinkEmail");
+  link.href = code ? mail.composeLink(choice, { to: emails, subject: message.subject, body: message.body }) : "#";
+  if (choice === "mailto") link.removeAttribute("target"); else link.target = "_blank";
+  link.classList.toggle("disabled", !code);
+  document.getElementById("parentLinkCopy").disabled = !code;
+  parentLink.message = message;
+}
+
+async function loadParentCode(makeNew) {
+  hideBanner("parentLinkBanner");
+  parentLink.code = "";
+  renderParentLink();
+  try {
+    parentLink.code = await window.ninjaParentAccess.code(parentLink.uid, makeNew);
+    renderParentLink();
+    if (makeNew) showBanner("parentLinkBanner", "New code made. The old code no longer works - email the new one to the parent.", "success");
+  } catch (error) {
+    showBanner("parentLinkBanner", parentLinkError(error), "error");
+  }
+}
+
+async function openParentLink(person) {
+  if (!isAdminNow() || !window.ninjaParentAccess) return;
+  let ninja;
+  try {
+    const uid = person.uid || (await api("/api/ninjas/find?name=" + encodeURIComponent(person.name))).uid;
+    ninja = await api("/api/ninjas/" + encodeURIComponent(uid));
+  } catch (error) {
+    await confirmDialog("No Ninja record", error.message);
+    return;
+  }
+  parentLink = { uid: ninja.uid, name: ninja.name, family: ninja.family || null, code: "" };
+  document.getElementById("parentLinkTitle").textContent = `Parent link for ${ninja.name}`;
+  document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  document.getElementById("parentLinkOverlay").classList.add("open");
+  await loadParentCode(false);
+}
+
+document.getElementById("parentLinkCopy").addEventListener("click", async () => {
+  if (!parentLink || !parentLink.code) return;
+  const { subject, body } = parentLink.message;
+  try {
+    await navigator.clipboard.writeText(`${subject}\n\n${body}`);
+    showBanner("parentLinkBanner", "Message copied (subject first) - paste it into an email or the CRM.", "success");
+  } catch (_) {
+    showBanner("parentLinkBanner", "This browser would not copy. Use the Email button instead.", "error");
+  }
+});
+document.getElementById("parentLinkNew").addEventListener("click", async () => {
+  document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  const ok = await confirmDialog("Make a new code",
+    `Make a new parent code for ${parentLink.name}?\n\nThe old code stops working straight away, so the parent will need the new one.`);
+  if (ok) await loadParentCode(true);
+});
+document.getElementById("parentLinkOff").addEventListener("click", async () => {
+  document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  const ok = await confirmDialog("Turn off parent access",
+    `Turn off parent access for ${parentLink.name}?\n\nTheir code stops working straight away. You can make a new code later.`);
+  if (!ok) return;
+  try {
+    await window.ninjaParentAccess.turnOff(parentLink.uid);
+    document.getElementById("parentLinkOverlay").classList.remove("open");
+  } catch (error) {
+    showBanner("parentLinkBanner", parentLinkError(error), "error");
+  }
+});
+document.getElementById("parentLinkClose").addEventListener("click", () => {
+  document.getElementById("parentLinkOverlay").classList.remove("open");
 });
 
 // ---- Add / Edit modal: one Ninja, any number of sessions ----

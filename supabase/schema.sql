@@ -553,3 +553,129 @@ begin
 end $$;
 revoke all on function public.add_lead_message(jsonb) from public, anon, authenticated;
 grant execute on function public.add_lead_message(jsonb) to service_role;
+
+-- ============================================================================================
+-- Added later: parent codes. Each JR Ninja can have one parent code; with it, the parent page
+-- (parent.html) shows that Ninja's JR skills checklist and JR notes, and nothing else.
+-- Nobody reads this table directly: admins make or replace a code with parent_code(), and the
+-- parent page asks parent_view() with the code. A wrong code gets nothing back.
+-- Codes are 12 random characters (about 10^18 possibilities), so they can't be guessed.
+-- ============================================================================================
+create table if not exists public.parent_codes (
+  ninja_uid text primary key,
+  code text not null unique,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+alter table public.parent_codes enable row level security;
+revoke all on public.parent_codes from public, anon, authenticated;
+
+-- 'ABCD-EFGH-JKLM': letters and digits that can't be mixed up (no I, O, 0 or 1). The randomness is
+-- gen_random_uuid()'s (the operating system's secure random numbers): 12 of its fully random bytes,
+-- each picking one of 32 characters (256 / 32 = 8, so every character is equally likely).
+create or replace function public.new_parent_code() returns text
+language plpgsql volatile set search_path = public as $$
+declare
+  abc constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  b bytea := uuid_send(gen_random_uuid());
+  picks constant int[] := array[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14];   -- skips the uuid's version / variant bytes
+  c text := '';
+  i int;
+begin
+  for i in 1..12 loop
+    c := c || substr(abc, (get_byte(b, picks[i]) % 32) + 1, 1);
+    if i in (4, 8) then c := c || '-'; end if;
+  end loop;
+  return c;
+end $$;
+revoke all on function public.new_parent_code() from public, anon, authenticated;
+
+-- An admin's "Parent link" window: the Ninja's code (made the first time). make_new = true replaces
+-- it, so the old code stops working. Written to the activity log (without the code).
+create or replace function public.parent_code(p_ninja_uid text, p_make_new boolean default false) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  kid public.ninjas;
+  old_code text;
+  c text;
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can give out parent codes.' using errcode = '42501';
+  end if;
+  select * into kid from public.ninjas where uid = p_ninja_uid and not deleted;
+  if not found then
+    raise exception 'That Ninja isn''t in the shared database yet. Wait a few seconds and try again.';
+  end if;
+  select code into old_code from public.parent_codes where ninja_uid = p_ninja_uid;
+  if old_code is not null and not p_make_new then return old_code; end if;
+  loop
+    c := public.new_parent_code();
+    exit when not exists (select 1 from public.parent_codes where code = c);
+  end loop;
+  insert into public.parent_codes (ninja_uid, code, created_by) values (p_ninja_uid, c, auth.jwt()->>'email')
+    on conflict (ninja_uid) do update set code = excluded.code, created_by = excluded.created_by, created_at = now();
+  insert into public.activity_log (user_id, who, table_name, row_key, action, label, changes)
+  values (auth.uid(), auth.jwt()->>'email', 'parent_codes', p_ninja_uid,
+          case when old_code is null then 'added' else 'changed' end, kid.name,
+          jsonb_build_object('parent code', case when old_code is null then 'made' else 'replaced - the old code no longer works' end));
+  return c;
+end $$;
+
+-- Turn parent access off for a Ninja (their code stops working; a new one can be made later).
+create or replace function public.parent_code_off(p_ninja_uid text) returns void
+language plpgsql security definer set search_path = public as $$
+declare kid_name text;
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can turn off parent codes.' using errcode = '42501';
+  end if;
+  delete from public.parent_codes where ninja_uid = p_ninja_uid;
+  if found then
+    select name into kid_name from public.ninjas where uid = p_ninja_uid;
+    insert into public.activity_log (user_id, who, table_name, row_key, action, label, changes)
+    values (auth.uid(), auth.jwt()->>'email', 'parent_codes', p_ninja_uid, 'deleted', kid_name,
+            jsonb_build_object('parent code', 'turned off'));
+  end if;
+end $$;
+
+revoke all on function public.parent_code(text, boolean) from public, anon;
+revoke all on function public.parent_code_off(text) from public, anon;
+grant execute on function public.parent_code(text, boolean) to authenticated;
+grant execute on function public.parent_code_off(text) to authenticated;
+
+-- The parent page. Anyone may ask (it is what visitors who are not signed in can call), but only the
+-- right code gets anything: that one Ninja's first name, belt, JR notes and checklist statuses, and the
+-- list of skills. Nothing about any other Ninja, the family, classes, rewards or the team.
+create or replace function public.parent_view(p_code text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  c text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  kid public.ninjas;
+  k text;
+  skill_lines jsonb;
+begin
+  if length(c) <> 12 then return null; end if;
+  c := substr(c, 1, 4) || '-' || substr(c, 5, 4) || '-' || substr(c, 9, 4);
+  select n.* into kid from public.parent_codes pc join public.ninjas n on n.uid = pc.ninja_uid
+    where pc.code = c and not n.deleted;
+  if not found then return null; end if;
+  k := lower(regexp_replace(btrim(kid.name), '\s+', ' ', 'g'));
+  select case when s.value ~ '^\s*\[' then s.value::jsonb end into skill_lines from public.settings s where s.key = 'jr_skills';
+  return jsonb_build_object(
+    'name', split_part(btrim(kid.name), ' ', 1),
+    'belt', coalesce(kid.belt, ''),
+    'skill_list', coalesce(skill_lines, '[]'::jsonb),
+    'notes', coalesce((
+      select jsonb_agg(jsonb_build_object('id', j.id, 'note', j.note, 'author', j.author, 'created_at', j.created_at)
+                       order by j.created_at desc, j.id desc)
+      from public.jr_notes j
+      where not j.deleted and (j.ninja_uid = kid.uid
+        or (coalesce(j.ninja_uid, '') = '' and lower(regexp_replace(btrim(j.name), '\s+', ' ', 'g')) = k))), '[]'::jsonb),
+    'set', coalesce((
+      select jsonb_agg(jsonb_build_object('skill', s.skill, 'status', s.status, 'created_at', s.created_at) order by s.id)
+      from public.jr_skills s
+      where not s.deleted and (s.ninja_uid = kid.uid
+        or (coalesce(s.ninja_uid, '') = '' and lower(regexp_replace(btrim(s.name), '\s+', ' ', 'g')) = k))), '[]'::jsonb));
+end $$;
+revoke all on function public.parent_view(text) from public;
+grant execute on function public.parent_view(text) to anon, authenticated;

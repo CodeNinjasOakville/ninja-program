@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- The parent page: one Ninja's JR checklist and notes, shown only with that Ninja's parent code.
+       It loads none of the staff app and can reach nothing but the parent_view check (supabase/schema.sql). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JR Ninja progress - Code Ninjas</title>
+  <link rel="icon" href="assets/unnamed.png">
+  <link rel="stylesheet" href="css/parent.css">
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><img src="assets/unnamed.png" alt=""></div>
+    <div>
+      <div class="brand">CODE NINJAS</div>
+      <div class="sub">JR Ninja progress</div>
+    </div>
+  </header>
+
+  <main>
+    <section id="codeBox" class="card code-card">
+      <h1>See your Ninja's progress</h1>
+      <p>Type in the parent code we emailed you. It looks like <b>ABCD-EFGH-JKLM</b>.</p>
+      <form id="codeForm" autocomplete="off">
+        <label for="code" class="visually-hidden">Parent code</label>
+        <input id="code" name="code" type="text" inputmode="text" autocapitalize="characters" spellcheck="false"
+               maxlength="20" placeholder="ABCD-EFGH-JKLM" required>
+        <label class="remember"><input type="checkbox" id="remember" checked> Remember the code on this device</label>
+        <button type="submit" id="showBtn">Show my Ninja</button>
+      </form>
+      <p id="codeError" class="error" role="alert" hidden></p>
+      <p class="small">No code yet, or lost it? Ask us at the front desk or reply to our email.</p>
+    </section>
+
+    <section id="result" hidden>
+      <div class="card hello">
+        <div>
+          <h1 id="ninjaName"></h1>
+          <p id="ninjaBelt" class="belt"></p>
+        </div>
+        <div class="counts" id="counts"></div>
+      </div>
+
+      <div class="card">
+        <h2>Skills checklist</h2>
+        <p class="small">What our senseis see in class. <span class="key done">Got it!</span>
+          <span class="key working">Working on it</span> <span class="key needs_work">Practising more</span>
+          <span class="key todo">Coming up</span></p>
+        <div id="skills"></div>
+      </div>
+
+      <div class="card">
+        <h2>Notes from our senseis</h2>
+        <div id="notes"></div>
+      </div>
+
+      <p class="footer-actions">
+        <button type="button" id="refreshBtn" class="link">Refresh</button> &middot;
+        <button type="button" id="forgetBtn" class="link">Use a different code / forget this code</button>
+      </p>
+    </section>
+  </main>
+
+  <script type="module" src="js/parent/parent.js"></script>
+</body>
+</html>
