@@ -241,12 +241,12 @@ The list of skills, and the words the app looks for in notes, are edited in **Se
 
 ### JR session cards
 
-A JR session card is a quick paper summary of one class for the parent. Each card has the Code Ninjas logo, a line for the Ninja's name and the date, three faces to circle for how they felt (**Great!**, **Okay**, **Tough day**), a line for what they did, tick boxes for the main JR skills, a **Sensei's note for parents**, and where to see the full checklist online.
+A JR session card is a quick paper summary of one class for the parent. Each card has the Code Ninjas logo, a line for the Ninja's name and the date, three faces to circle for how they felt (**Tough day**, **Okay** and **Great!**, happiest on the right), a line for what they did, tick boxes for the main JR skills, a **Sensei's note for parents**, and where to see the full checklist online.
 
 1. Press **Print ▾ → JR session cards** on the Ninjas page, or **🖨 Session cards** in the JR Ninjas view.
 2. In **Names on the cards**, pick a day to print a card for each JR Ninja that day (first name and last initial only), or **None** for blank cards and say how many **Pages of blank cards** you want.
 3. Under **Skills to tick on the card**, tick up to 12 skills from the JR skills checklist. Your choice is remembered on this computer; **Back to the usual skills** goes back to the usual 12.
-4. Press **Download cards (PDF)** and print it. There are 6 cards per page, with dotted lines to cut along.
+4. Press **Download cards (PDF)** and print it at **Actual size** (or 100%), not "Fit to page". The 6 cards fill the whole page with no gaps: cut along the card borders.
 
 ### Parent link and parent codes
 

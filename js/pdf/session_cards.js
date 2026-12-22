@@ -1,5 +1,6 @@
 // JR session cards: a quick paper summary of one JR class for the parent. 6 cards per US-Letter
-// page (2 x 3, with cut lines). Each card has the ninja logo, the Ninja's name (or a line to
+// page (2 x 3) filling the whole page: no gaps between cards, so you cut along the card borders,
+// and only the thin edge most printers can't print on. Each card has the ninja logo, the Ninja's name (or a line to
 // write it on), three faces to circle for how they felt, lines for what they did and a note for
 // the parent, and tick boxes for the main skills of the JR skills checklist.
 // Names are printed like totem tags: first name + initials, never a full last name.
@@ -9,11 +10,13 @@ import { tagName } from "./totem_tags.js";
 
 const INCH = 72;
 const PAGE = [612, 792];
-const MARGIN = 0.35 * INCH;
+const MARGIN = 0.2 * INCH;     // the edge most printers can't print on; everything inside is cards
 const COLUMNS = 2;
 const ROWS = 3;
 const PER_PAGE = COLUMNS * ROWS;
-const GAP = 7;                 // white space between a card and its cut line
+// The card is laid out at this size and then scaled up to fill its share of the page, so the
+// writing, faces and tick boxes all get bigger together.
+const BASE_W = 267;
 export const MAX_SKILLS = 12;  // 3 columns x 4 rows fit on a card
 export const MAX_PAGES = 20;
 
@@ -59,10 +62,6 @@ function fit(font, text, width, max, min) {
 function roundRect(w, h, r) {
   return `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
 }
-// Only the top corners rounded (the header band).
-function topRoundRect(w, h, r) {
-  return `M 0 ${h} V ${r} Q 0 0 ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h} Z`;
-}
 
 /**
  * names: Ninjas to print a card for (blank cards are added to fill the last page).
@@ -70,7 +69,7 @@ function topRoundRect(w, h, r) {
  * skills: skill names for the tick boxes (see cardSkills). portal: where parents see the checklist.
  */
 export async function generateSessionCardsPdf({ names = [], pages = 1, skills = [], portal = "", title = "" } = {}) {
-  const { PDFDocument, StandardFonts, rgb, LineCapStyle } = globalThis.PDFLib;
+  const { PDFDocument, StandardFonts, rgb, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = globalThis.PDFLib;
   const printed = (names || []).map(tagName).filter(Boolean);
   const blankPages = Math.min(MAX_PAGES, Math.max(1, Math.floor(Number(pages) || 1)));
   const total = printed.length ? Math.ceil(printed.length / PER_PAGE) * PER_PAGE : blankPages * PER_PAGE;
@@ -84,15 +83,16 @@ export async function generateSessionCardsPdf({ names = [], pages = 1, skills = 
 
   const C = {
     navy: hex(rgb, "#14213d"), blue: hex(rgb, "#1f9bde"), sky: hex(rgb, "#bfe6fb"), ink: hex(rgb, "#1c2233"),
-    grey: hex(rgb, "#6b7280"), line: hex(rgb, "#c7ccd6"), cut: hex(rgb, "#b8bcc6"), tint: hex(rgb, "#eef7fd"),
+    grey: hex(rgb, "#6b7280"), line: hex(rgb, "#c7ccd6"), tint: hex(rgb, "#eef7fd"),
     white: rgb(1, 1, 1), face: hex(rgb, "#ffd84d"), faceEdge: hex(rgb, "#d4a514"),
     great: hex(rgb, "#2f9e44"), okay: hex(rgb, "#e8a317"), tough: hex(rgb, "#3b82c4"),
   };
 
   const cellW = (PAGE[0] - 2 * MARGIN) / COLUMNS;
   const cellH = (PAGE[1] - 2 * MARGIN) / ROWS;
-  const W = cellW - 2 * GAP;
-  const H = cellH - 2 * GAP;
+  const SCALE = cellW / BASE_W;
+  const W = BASE_W;
+  const H = cellH / SCALE;
   const PAD = 10;
 
   const text = (page, s, x, y, size, f = font, color = C.ink) => page.drawText(safe(f, s), { x, y, size, font: f, color });
@@ -114,10 +114,9 @@ export async function generateSessionCardsPdf({ names = [], pages = 1, skills = 
 
   function card(page, x, y, name) {
     const top = y + H;
-    // Frame + header band
-    page.drawSvgPath(roundRect(W, H, 9), { x, y: top, color: C.white, borderColor: C.navy, borderWidth: 1.2 });
+    // Header band (the card's border is drawn last, on top, and is also the cut line)
     const band = 34;
-    page.drawSvgPath(topRoundRect(W, band, 9), { x, y: top, color: C.navy });
+    page.drawRectangle({ x, y: top - band, width: W, height: band, color: C.navy });
     page.drawRectangle({ x, y: top - band - 2.5, width: W, height: 2.5, color: C.blue });
     // The logo has a white square behind it: a white circle big enough to hide the corners.
     page.drawCircle({ x: x + PAD + 12, y: top - band / 2, size: 14.5, color: C.white });
@@ -145,10 +144,11 @@ export async function generateSessionCardsPdf({ names = [], pages = 1, skills = 
     const r = 10.5;
     const faceY = cy - 12;
     const first = x + PAD + 85 + r;
-    const last = x + W - PAD - bold.widthOfTextAtSize("Tough day", 6.5) / 2;   // its label stays inside the card
-    face(page, first, faceY, r, "great", C.great, "Great!");
+    const last = x + W - PAD - Math.max(r, bold.widthOfTextAtSize("Great!", 6.5) / 2);   // stays inside the card
+    // Saddest on the left, happiest on the right: the order the Ninjas are used to.
+    face(page, first, faceY, r, "tough", C.tough, "Tough day");
     face(page, (first + last) / 2, faceY, r, "okay", C.okay, "Okay");
-    face(page, last, faceY, r, "tough", C.tough, "Tough day");
+    face(page, last, faceY, r, "great", C.great, "Great!");
 
     // What they did
     cy = faceY - r - 21;
@@ -196,24 +196,19 @@ export async function generateSessionCardsPdf({ names = [], pages = 1, skills = 
       text(page, words, rx, footY, 5.3, font, C.grey);
       text(page, f.text, rx + font.widthOfTextAtSize(words, 5.3), footY, f.size, bold, C.blue);
     }
+    page.drawRectangle({ x, y, width: W, height: H, borderColor: C.navy, borderWidth: 1 });
   }
 
   for (let i = 0; i < total; i += PER_PAGE) {
     const page = out.addPage(PAGE);
-    // Cut lines between the cards
-    const dash = { thickness: 0.5, color: C.cut, dashArray: [3, 3] };
-    for (let c = 1; c < COLUMNS; c++) {
-      const lx = MARGIN + c * cellW;
-      page.drawLine({ start: { x: lx, y: MARGIN }, end: { x: lx, y: PAGE[1] - MARGIN }, ...dash });
-    }
-    for (let rr = 1; rr < ROWS; rr++) {
-      const ly = MARGIN + rr * cellH;
-      page.drawLine({ start: { x: MARGIN, y: ly }, end: { x: PAGE[0] - MARGIN, y: ly }, ...dash });
-    }
     for (let k = 0; k < PER_PAGE; k++) {
       const col = k % COLUMNS;
       const row = Math.floor(k / COLUMNS);
-      card(page, MARGIN + col * cellW + GAP, PAGE[1] - MARGIN - (row + 1) * cellH + GAP, printed[i + k] || "");
+      // Each card is drawn at its base size at (0, 0), moved to its place and scaled to fill it.
+      page.pushOperators(pushGraphicsState(),
+        concatTransformationMatrix(SCALE, 0, 0, SCALE, MARGIN + col * cellW, PAGE[1] - MARGIN - (row + 1) * cellH));
+      card(page, 0, 0, printed[i + k] || "");
+      page.pushOperators(popGraphicsState());
     }
   }
 
