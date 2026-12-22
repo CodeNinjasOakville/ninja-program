@@ -83,6 +83,8 @@ You can leave the app open for as long as you like: it checks for a new version 
 
 It waits until nobody has clicked or typed for 5 minutes, so it won't refresh while you are working. If you left a window open or something typed in or ticked, it waits up to 4 hours, then updates anyway and that unfinished entry is cleared. It never updates while a change is still waiting to be saved.
 
+If a new version came out while the sign-in screen was open, the app reloads once right after you sign in. You don't need to sign in again.
+
 If a button says "The app was just updated and this browser is still using part of the old version", press **Load the new version** when asked (or refresh the page). It only takes a moment.
 
 ### Clicking a Ninja's name
@@ -559,6 +561,10 @@ Press **Help** in the top bar. Type in the search box to find topics: every topi
 On the Help page press **Download PDF**. The PDF is made from the same guide you see in the app, so it always matches the current version. A copy is also kept in the project as help/Ninja-Program-Guide.pdf.
 
 ## Troubleshooting
+
+### The screens are empty after signing in
+
+Refresh the page. This could happen when a tab was left on the sign-in screen while the app was updated; the app now loads the new version by itself. If it says "Can't reach the server", check the internet connection: it keeps trying every few seconds and carries on as soon as it is back.
 
 ### The top bar says NOT SAVED - offline?
 

@@ -1,3 +1,15 @@
+// This file is loaded after sign-in, so a tab left open since an older version can put it on an old
+// page, where a missing button would stop it here and leave every screen empty. If it can't start,
+// download the whole new version and reload (once; js/main.js shows a message if that didn't help).
+window.addEventListener("error", (e) => {
+  if (typeof window.ninjaReload === "function" || !/\/js\/app\.js/.test(e.filename || "")) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("ninja.startRetried") || 0) < 60000) return;
+    sessionStorage.setItem("ninja.startRetried", String(Date.now()));
+  } catch (_) { return; }   // can't remember it: don't risk reloading for ever
+  loadLatestVersion();
+});
+
 // ================================================================
 // STATE
 // ================================================================

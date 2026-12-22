@@ -73,7 +73,12 @@ async function main() {
   else if (link) { await showChoosePassword(client, link, { invite: link.invite }); }
 
   for (;;) {
-    if (!client.signedIn) { kept = {}; await showLogin(client, store, { notice }); }
+    if (!client.signedIn) {
+      kept = {};
+      await showLogin(client, store, { notice });
+      showMessage("Loading the team's data...");
+      if (await updater.lookNow()) return;   // published while this screen was open: reloading, still signed in
+    }
     notice = "";
     showMessage("Loading the team's data...");
     openEmptyForSync();
@@ -87,6 +92,11 @@ async function main() {
       if (error.code === "LOCKED") { await client.signOut(); notice = error.message; continue; }
       if (error.status === 404 || /relation|schema cache/i.test(error.message || "")) {
         return showMessage("Signed in, but the database tables aren't set up. Run supabase/schema.sql in Supabase (see SETUP.md). Details: " + error.message);
+      }
+      if (error.code === "NETWORK") {   // often just a computer waking up: keep trying
+        showMessage("Can't reach the server. Check the internet connection. Trying again every few seconds...", { retry: () => location.reload() });
+        await new Promise((resolve) => { setTimeout(resolve, 5000); window.addEventListener("online", resolve, { once: true }); });
+        continue;
       }
       return showMessage("Could not load the team's data: " + error.message, { retry: () => location.reload() });
     }
@@ -158,6 +168,8 @@ async function begin(client, sync, store, updater, kept) {
     script.onerror = () => reject(new Error("Could not load the app screens (js/app.js)."));
     document.body.appendChild(script);
   });
+  // app.js stopped part-way (its last step makes ninjaReload): never show empty screens as if there were no data.
+  if (typeof window.ninjaReload !== "function") throw new Error("the screens didn't load. Refresh this page to try again.");
   hideLogin();
 
   // A teammate changed something: refresh the screens, but never while you're typing, in a dialog,

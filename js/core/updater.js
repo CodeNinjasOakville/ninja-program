@@ -44,16 +44,21 @@ async function latestVersion() {
   } catch (_) { return 0; }
 }
 
-// Replace the browser's saved copy of every file this page uses. False if the connection dropped.
-async function downloadFresh() {
+// Replace the browser's saved copy of every file this page uses. False if the connection dropped, or if
+// some file is still the old one (a publish reaches GitHub's servers a few seconds apart).
+async function downloadFresh(version) {
   const urls = new Set([pageUrl(), new URL("js/app.js", document.baseURI).href]);
   performance.getEntriesByType("resource").forEach((entry) => {
     const url = new URL(entry.name);
     if (url.origin === location.origin && /\.(js|css|wasm|html|md|json)$/.test(url.pathname)) urls.add(url.href);
   });
   try {
-    await Promise.all([...urls].map(async (url) => (await fetch(url, { cache: "reload" })).arrayBuffer()));
-    return true;
+    const current = await Promise.all([...urls].map(async (url) => {
+      const res = await fetch(url, { cache: "reload" });
+      await res.arrayBuffer();
+      return !res.ok || Date.parse(res.headers.get("last-modified")) >= version;   // not ok: a file the new version dropped
+    }));
+    return current.every(Boolean);
   } catch (_) { return false; }
 }
 
@@ -71,6 +76,8 @@ function somethingTyped() {
  * Starts looking for new versions (also on the sign-in screen).
  *   halfDone()      true while something on the screen would be lost by reloading
  *   first           promise: true if the page is already reloading because it opened with old files
+ *   lookNow()       the same check again. Used right after sign-in: js/app.js is only loaded then, so a
+ *                   sign-in screen left open from an older version would get screens that don't fit its page
  *   guard({ unsent(), keep() })   after sign-in: changes not sent yet / what to put back afterwards
  */
 export function startUpdater({ halfDone }) {
@@ -88,7 +95,7 @@ export function startUpdater({ halfDone }) {
   const ready = (idle) => mayUpdate({ idle, unsent: guards.unsent(), halfDone: halfDone() || somethingTyped() });
 
   async function reloadFor(version, stillReady) {
-    if (!(await downloadFresh()) || !stillReady()) return false;
+    if (!(await downloadFresh(version)) || !stillReady()) return false;
     if (!writeTab(TRIED, { version, at: Date.now() })) return false;   // without this note it could reload for ever
     prefs.set("filesFrom", version);
     writeTab(KEPT, { ...guards.keep(), lastActivity });
@@ -111,7 +118,7 @@ export function startUpdater({ halfDone }) {
 
   // Just opened: nothing to interrupt yet. The browser may have put the page together from saved files
   // of an older version, so also compare with the version whose files were last downloaded here.
-  async function firstLook() {
+  async function lookNow() {
     const latest = await latestVersion();
     const from = Math.min(running, Number(prefs.get("filesFrom", running)) || running);
     if (isNewer({ latest, running: from, tried: readTab(TRIED), now: Date.now() })) return reloadFor(latest, () => true);
@@ -119,11 +126,11 @@ export function startUpdater({ halfDone }) {
     return false;
   }
 
-  const first = firstLook().catch(() => false);
+  const first = lookNow().catch(() => false);
   setInterval(look, CHECK_EVERY);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
   window.addEventListener("online", look);
-  return { first, guard(g) { guards = g; } };
+  return { first, lookNow: () => lookNow().catch(() => false), guard(g) { guards = g; } };
 }
 
 /** What was kept for after the update's reload (once): { page, lastActivity } or {}. */
