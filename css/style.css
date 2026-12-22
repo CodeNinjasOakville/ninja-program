@@ -1101,3 +1101,13 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .parent-link-more { margin-top: 10px; display: inline-block; }
 .parent-link-more .menu-items { left: 0; right: auto; }
 .jr-toolbar .jr-cards-btn { margin-left: auto; }
+
+/* Email all JR parents their links */
+.all-links-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.all-links-list { max-height: 50vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.all-links-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); }
+.all-links-row:first-child { border-top: 0; }
+.all-links-row.done { background: #f3faf5; }
+.all-links-who { min-width: 0; overflow-wrap: anywhere; }
+.all-links-actions { display: flex; gap: 6px; flex: none; }
+.all-links-actions a { text-decoration: none; }

@@ -75,4 +75,10 @@ check("email: greeting, link and code", /^Hi Anna,/.test(email.body) && email.bo
 check("email: no full last name", !email.body.includes("Lee"));
 check("email: no parent name", /^Hi,/.test(parentLinkEmail({ ninja: "Mia", parent: "", link: "l", code: "c" }).body));
 
+const both = parentLinkEmail({ parent: "Anna Lee", link: "https://x/parent.html",
+  kids: [{ ninja: "Mia Lee", code: "AAAA-BBBB-CCCC" }, { ninja: "Leo Lee", code: "DDDD-EEEE-FFFF" }] });
+check("brothers and sisters: one email naming both", both.subject === "Mia and Leo's JR progress pages at Code Ninjas", both.subject);
+check("brothers and sisters: each code with its Ninja", both.body.includes("Mia: AAAA-BBBB-CCCC") && both.body.includes("Leo: DDDD-EEEE-FFFF"));
+check("brothers and sisters: no last name", !both.body.includes("Lee"));
+
 finish("session cards + parent page");

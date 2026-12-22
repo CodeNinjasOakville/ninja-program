@@ -2221,6 +2221,10 @@ async function loadJrView() {
       title: "Print JR session cards to fill in after class (6 per page)" });
     cardsBtn.addEventListener("click", openSessionCards);
     bar.appendChild(cardsBtn);
+    const allLinksBtn = el("button", { type: "button", class: "btn-secondary admin-only", text: "✉ Email all parents their links",
+      title: "Email every JR family the parent page and their Ninja's code" });
+    allLinksBtn.addEventListener("click", openAllParentLinks);
+    bar.appendChild(allLinksBtn);
     container.appendChild(bar);
     container.appendChild(el("div", {
       class: "jr-summary muted",
@@ -2466,6 +2470,119 @@ document.getElementById("parentLinkOff").addEventListener("click", async () => {
 });
 document.getElementById("parentLinkClose").addEventListener("click", () => {
   document.getElementById("parentLinkOverlay").classList.remove("open");
+});
+
+// ---- Email all parents their links: every JR family, one email each (admins only) ----
+
+let allLinks = null; // { run, families: [{key, parent, emails, kids: [{uid, name, code}]}], opened: Set }
+
+function allLinksMessage(f) {
+  const access = window.ninjaParentAccess;
+  return access.parentLinkEmail({ parent: f.parent, link: access.parentPageUrl(location.href),
+    kids: f.kids.map((k) => ({ ninja: k.name, code: k.code })) });
+}
+
+function allLinksChoice() {
+  let choice = "office";
+  try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
+  return window.ninjaParentEmail.OUTLOOK_CHOICES[choice] ? choice : "office";
+}
+
+function renderAllLinks() {
+  const mail = window.ninjaParentEmail;
+  const list = document.getElementById("allLinksList");
+  list.innerHTML = "";
+  const withEmail = allLinks.families.filter((f) => f.emails.length);
+  const noEmail = allLinks.families.filter((f) => !f.emails.length);
+  const left = withEmail.filter((f) => !allLinks.opened.has(f.key)).length;
+  const kids = allLinks.families.reduce((n, f) => n + f.kids.length, 0);
+  document.getElementById("allLinksSummary").textContent =
+    `${plural(kids, "JR Ninja")} in ${plural(allLinks.families.length, "family", "families")}: ` +
+    `${plural(withEmail.length, "email")} to send` + (noEmail.length ? `, ${plural(noEmail.length, "family", "families")} with no parent email (copy their message instead)` : "") + ".";
+  const next = document.getElementById("allLinksNext");
+  next.textContent = left ? `Open next email (${left} left)` : withEmail.length ? "All emails opened" : "No emails to open";
+  next.disabled = !left;
+
+  const choice = allLinksChoice();
+  [...withEmail, ...noEmail].forEach((f) => {
+    const message = allLinksMessage(f);
+    const who = el("div", { class: "all-links-who" }, [
+      el("b", { text: f.kids.map((k) => k.name).join(", ") }),
+      el("div", { class: "muted", text: f.emails.length ? `${f.parent ? f.parent + " · " : ""}${f.emails.join(", ")}` : `${f.parent ? f.parent + " · " : ""}no parent email on file` }),
+    ]);
+    const actions = el("div", { class: "all-links-actions" });
+    if (f.emails.length) {
+      const opened = allLinks.opened.has(f.key);
+      const a = el("a", { class: "btn-primary btn-small all-links-open" + (opened ? " opened" : ""), "data-key": f.key,
+        href: mail.composeLink(choice, { to: f.emails, subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
+      if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
+      // Redrawn after the click has opened the email.
+      a.addEventListener("click", () => { allLinks.opened.add(f.key); setTimeout(renderAllLinks, 0); });
+      actions.appendChild(a);
+    }
+    const copy = el("button", { class: "btn-secondary btn-small", type: "button", text: "Copy message" });
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(`${message.subject}\n\n${message.body}`);
+        showBanner("allLinksBanner", `Message for ${f.kids.map((k) => k.name).join(", ")} copied.`, "success");
+      } catch (_) {
+        showBanner("allLinksBanner", "This browser would not copy.", "error");
+      }
+    });
+    actions.appendChild(copy);
+    list.appendChild(el("div", { class: "all-links-row" + (allLinks.opened.has(f.key) ? " done" : "") }, [who, actions]));
+  });
+}
+
+async function openAllParentLinks() {
+  if (!isAdminNow() || !window.ninjaParentAccess) return;
+  const run = {};
+  allLinks = { run, families: [], opened: allLinks ? allLinks.opened : new Set() };
+  hideBanner("allLinksBanner");
+  document.getElementById("allLinksList").innerHTML = "";
+  document.getElementById("allLinksNext").disabled = true;
+  const summary = document.getElementById("allLinksSummary");
+  summary.textContent = "Finding JR Ninjas and their parents…";
+  document.getElementById("allLinksOverlay").classList.add("open");
+
+  try {
+    const families = new Map();
+    for (const p of await api("/api/jr-ninjas")) {
+      const uid = p.uid || (await api("/api/ninjas/find?name=" + encodeURIComponent(p.name)).catch(() => ({}))).uid;
+      if (!uid) continue;
+      const ninja = await api("/api/ninjas/" + encodeURIComponent(uid));
+      const family = ninja.family || null;
+      const emails = window.ninjaParentEmail.splitEmails(family && family.email);
+      const key = (family && family.uid) || emails.join(",") || "n:" + uid;
+      if (!families.has(key)) families.set(key, { key, parent: (family && family.name) || "", emails, kids: [] });
+      families.get(key).kids.push({ uid: ninja.uid, name: ninja.name, code: "" });
+    }
+    const all = [...families.values()].sort((a, b) => a.kids[0].name.localeCompare(b.kids[0].name));
+    const kids = all.flatMap((f) => f.kids);
+    if (!kids.length) { summary.textContent = "There are no JR Ninjas yet."; return; }
+    // One at a time: a code is made for anyone who has none (and recorded in the activity log).
+    for (let i = 0; i < kids.length; i++) {
+      if (allLinks.run !== run) return; // closed, or opened again
+      summary.textContent = `Getting parent codes: ${i + 1} of ${kids.length}…`;
+      kids[i].code = await window.ninjaParentAccess.code(kids[i].uid, false);
+    }
+    if (allLinks.run !== run) return;
+    allLinks.families = all;
+    renderAllLinks();
+  } catch (error) {
+    if (allLinks.run !== run) return;
+    summary.textContent = "";
+    showBanner("allLinksBanner", parentLinkError(error), "error");
+  }
+}
+
+document.getElementById("allLinksNext").addEventListener("click", () => {
+  const link = document.querySelector("#allLinksList .all-links-open:not(.opened)");
+  if (link) link.click();
+});
+document.getElementById("allLinksClose").addEventListener("click", () => {
+  if (allLinks) allLinks.run = null;
+  document.getElementById("allLinksOverlay").classList.remove("open");
 });
 
 // ---- Add / Edit modal: one Ninja, any number of sessions ----

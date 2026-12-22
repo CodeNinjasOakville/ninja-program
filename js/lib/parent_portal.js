@@ -61,18 +61,31 @@ export function parentPageUrl(here) {
 
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
 
-/** The email that gives a parent their link and code: {subject, body}. */
-export function parentLinkEmail({ ninja, parent, link, code }) {
-  const kid = firstName(ninja) || "your Ninja";
+const joinNames = (names) => names.length <= 1 ? names[0] || "" : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+
+/**
+ * The email that gives a parent their link and code: {subject, body}.
+ * One Ninja: {ninja, code}. Brothers and sisters in one email: kids = [{ninja, code}, ...]
+ * (each has their own code).
+ */
+export function parentLinkEmail({ ninja, parent, link, code, kids }) {
+  const list = (kids && kids.length ? kids : [{ ninja, code }]).map((k) => ({ name: firstName(k.ninja) || "your Ninja", code: k.code }));
   const hello = firstName(parent);
+  const names = joinNames(list.map((k) => k.name));
+  const one = list.length === 1;
+  const codeStep = one
+    ? `2. Type in ${names}'s parent code: ${list[0].code}\n`
+    : `2. Type in the parent code of the Ninja you want to see:\n` + list.map((k) => `   ${k.name}: ${k.code}\n`).join("");
   return {
-    subject: `${kid}'s JR progress page at Code Ninjas`,
+    subject: one ? `${names}'s JR progress page at Code Ninjas` : `${names}'s JR progress pages at Code Ninjas`,
     body:
       `Hi${hello ? " " + hello : ""},\n\n` +
-      `You can now follow ${kid}'s progress in our JR program online: the skills checklist and the notes our senseis write after class.\n\n` +
+      `You can now follow ${names}'s progress in our JR program online: the skills checklist and the notes our senseis write after class.\n\n` +
       `1. Open this page: ${link}\n` +
-      `2. Type in ${kid}'s parent code: ${code}\n\n` +
-      `The code only shows ${kid}'s checklist and notes. Please keep it private: anyone who has it can see them. ` +
+      codeStep + `\n` +
+      (one
+        ? `The code only shows ${names}'s checklist and notes. Please keep it private: anyone who has it can see them. `
+        : `Each code only shows that one Ninja's checklist and notes. Please keep the codes private: anyone who has one can see them. `) +
       `If you ever need a new code, just reply to this email.\n\n` +
       `See you at the dojo!\n`,
   };

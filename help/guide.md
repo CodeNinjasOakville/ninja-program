@@ -258,7 +258,9 @@ Parents can see their own Ninja's **JR skills checklist** and **JR notes** on th
 2. Press **Email the link to the parent**. Outlook opens a ready-made email to the parent's email on file, with the parent page's address and the code. Check it and press **Send**. (**Copy the message** copies it instead, for example to paste into the CRM.)
 3. The parent opens the page, types the code once, and can tick **Remember the code on this device**.
 
-Under **More ▾** in the same window:
+**To email every JR family at once**, press **✉ Email all parents their links** in the JR Ninjas view. The window makes a code for every JR Ninja who doesn't have one yet and lists one email per family (brothers and sisters share one email, each with their own code). Press **Open next email** once per family: each press opens the next family's ready-made email in Outlook, and you press **Send** there. Browsers only let one email open per click. You can also press **Email** on a family's row, or **Copy message** (for families with no parent email, to paste into the CRM). Opened emails are ticked off until you close the app; families who already had a code get the same code again, so re-sending is safe.
+
+Under **More ▾** in the Parent link window:
 
 - **Make a new code (the old one stops working)** — if a code was sent to the wrong person or shared. Email the new code to the parent.
 - **Turn off parent access** — the code stops working (for example when a family leaves). Pressing Parent link again later makes a new code.

@@ -885,6 +885,26 @@
     </div>
   </div>
 
+  <!-- ============ MODAL: Email every JR family their parent link(s) ============ -->
+  <div class="modal-overlay" id="allLinksOverlay">
+    <div class="modal wide">
+      <h2>Email all JR parents their links</h2>
+      <p class="muted">One email per family, with the parent page and each of their JR Ninjas' own code (brothers and sisters
+        share one email). Codes are made for anyone who doesn't have one yet. Nothing is sent by the app: each button opens
+        a ready-made email in Outlook, and you press Send.</p>
+      <p id="allLinksSummary"></p>
+      <div class="banner" id="allLinksBanner"></div>
+      <div class="all-links-top">
+        <button class="btn-primary" id="allLinksNext" type="button">Open next email</button>
+        <span class="muted">Browsers only let one email open per click, so press it once per family.</span>
+      </div>
+      <div id="allLinksList" class="all-links-list"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="allLinksClose">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Libraries (kept in vendor/ - nothing is loaded from the internet) -->
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="vendor/sql-wasm.js"></script>
