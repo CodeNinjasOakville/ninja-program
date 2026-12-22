@@ -46,6 +46,8 @@ check("templates exist, blank first", TEMPLATES[0].id === "blank" && TEMPLATES.s
 const office = composeLink("office", { to: ["a@b.com"], subject: "Hi & bye", body: "Line 1\nLine 2" });
 check("work Outlook link", office.startsWith("https://outlook.office.com/mail/deeplink/compose?to=a%40b.com&subject=Hi%20%26%20bye&body=Line%201%0ALine%202"), office);
 check("personal Outlook link", composeLink("live", { bcc: ["a@b.com", "c@d.com"] }).startsWith("https://outlook.live.com/mail/0/deeplink/compose?bcc=a%40b.com;c%40d.com"));
+check("Cc in an Outlook link", composeLink("office", { to: ["p@x.com"], cc: ["rec@cn.com"] }).includes("to=p%40x.com&cc=rec%40cn.com&"));
+check("Cc in a mailto link", composeLink("mailto", { to: ["p@x.com"], cc: ["rec@cn.com"] }).startsWith("mailto:p%40x.com?cc=rec%40cn.com"));
 const mailto = composeLink("mailto", { bcc: ["a@b.com"], subject: "S", body: "x\ny" });
 check("email app link", mailto === "mailto:?bcc=a%40b.com&subject=S&body=x%0D%0Ay", mailto);
 

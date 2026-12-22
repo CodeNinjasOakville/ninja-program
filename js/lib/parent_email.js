@@ -278,11 +278,12 @@ export function niceDate(iso) {
 }
 
 /** The link that opens a new message in Outlook (or the email app) with everything filled in. */
-export function composeLink(choice, { to = [], bcc = [], subject = "", body = "" }) {
+export function composeLink(choice, { to = [], cc = [], bcc = [], subject = "", body = "" }) {
   const outlook = OUTLOOK_CHOICES[choice] || OUTLOOK_CHOICES.office;
   const enc = encodeURIComponent;
   if (choice === "mailto") {
     const params = [];
+    if (cc.length) params.push("cc=" + cc.map(enc).join(","));
     if (bcc.length) params.push("bcc=" + bcc.map(enc).join(","));
     if (subject) params.push("subject=" + enc(subject));
     if (body) params.push("body=" + enc(body.replace(/\r?\n/g, "\r\n")));
@@ -290,6 +291,7 @@ export function composeLink(choice, { to = [], bcc = [], subject = "", body = ""
   }
   const params = [];
   if (to.length) params.push("to=" + to.map(enc).join(";"));
+  if (cc.length) params.push("cc=" + cc.map(enc).join(";"));
   // Outlook on the web does not reliably take a Bcc list from the link, so the window copies the
   // addresses for staff to paste into Bcc; it is still passed here for anyone who calls it with one.
   if (bcc.length) params.push("bcc=" + bcc.map(enc).join(";"));

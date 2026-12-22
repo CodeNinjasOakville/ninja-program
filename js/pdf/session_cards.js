@@ -124,16 +124,16 @@ export async function generateSessionCardsPdf({ names = [], pages = 1, skills = 
     page.drawImage(logo, { x: x + PAD + 12 - (logo.width * s) / 2, y: top - band / 2 - (logo.height * s) / 2, width: logo.width * s, height: logo.height * s });
     text(page, "CODE NINJAS", x + PAD + 31, top - 15.5, 11, bold, C.white);
     text(page, "JR SESSION CARD", x + PAD + 31, top - 26, 6.5, bold, C.sky);
-    const dateX = x + W - PAD - 78;
-    text(page, "Date", dateX, top - 21, 7, bold, C.sky);
-    page.drawLine({ start: { x: dateX + 19, y: top - 22 }, end: { x: x + W - PAD, y: top - 22 }, thickness: 0.6, color: C.sky });
 
-    // Name
+    // Name and date: everything staff write on goes on the white part of the card.
     let cy = top - band - 18;
+    const dateX = x + W - PAD - 82;
     text(page, "Ninja", x + PAD, cy, 8, bold, C.navy);
-    writeLine(page, x + PAD + 26, x + W - PAD, cy - 1.5);
+    writeLine(page, x + PAD + 26, dateX - 8, cy - 1.5);
+    text(page, "Date", dateX, cy, 8, bold, C.navy);
+    writeLine(page, dateX + 22, x + W - PAD, cy - 1.5);
     if (name) {
-      const f = fit(bold, safe(bold, name), W - 2 * PAD - 32, 11, 7);
+      const f = fit(bold, safe(bold, name), dateX - 8 - (x + PAD + 30), 11, 7);
       text(page, f.text, x + PAD + 30, cy + 0.5, f.size, bold, C.ink);
     }
 

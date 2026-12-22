@@ -2396,14 +2396,14 @@ function renderParentLink() {
   document.getElementById("parentLinkPage").textContent = "Parent page: " + page;
   const emails = mail.splitEmails(family && family.email);
   document.getElementById("parentLinkTo").textContent = emails.length
-    ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}). You check it and press Send in Outlook.`
+    ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}), with ${access.RECORD_EMAIL} copied (Cc) for our records. You check it and press Send in Outlook.`
     : "There is no parent email on file for this Ninja, so the email opens without an address: type it in, or add it with Edit on the Ninja's page first.";
   const message = access.parentLinkEmail({ ninja: name, parent: family && family.name, link: page, code });
   let choice = "office";
   try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
   if (!mail.OUTLOOK_CHOICES[choice]) choice = "office";
   const link = document.getElementById("parentLinkEmail");
-  link.href = code ? mail.composeLink(choice, { to: emails, subject: message.subject, body: message.body }) : "#";
+  link.href = code ? mail.composeLink(choice, { to: emails, cc: [access.RECORD_EMAIL], subject: message.subject, body: message.body }) : "#";
   if (choice === "mailto") link.removeAttribute("target"); else link.target = "_blank";
   link.classList.toggle("disabled", !code);
   document.getElementById("parentLinkCopy").disabled = !code;
@@ -2498,7 +2498,7 @@ function renderAllLinks() {
   const kids = allLinks.families.reduce((n, f) => n + f.kids.length, 0);
   document.getElementById("allLinksSummary").textContent =
     `${plural(kids, "JR Ninja")} in ${plural(allLinks.families.length, "family", "families")}: ` +
-    `${plural(withEmail.length, "email")} to send` + (noEmail.length ? `, ${plural(noEmail.length, "family", "families")} with no parent email (copy their message instead)` : "") + ".";
+    `${plural(withEmail.length, "email")} to send (each copies ${window.ninjaParentAccess.RECORD_EMAIL} for our records)` + (noEmail.length ? `, ${plural(noEmail.length, "family", "families")} with no parent email (copy their message instead)` : "") + ".";
   const next = document.getElementById("allLinksNext");
   next.textContent = left ? `Open next email (${left} left)` : withEmail.length ? "All emails opened" : "No emails to open";
   next.disabled = !left;
@@ -2514,7 +2514,7 @@ function renderAllLinks() {
     if (f.emails.length) {
       const opened = allLinks.opened.has(f.key);
       const a = el("a", { class: "btn-primary btn-small all-links-open" + (opened ? " opened" : ""), "data-key": f.key,
-        href: mail.composeLink(choice, { to: f.emails, subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
+        href: mail.composeLink(choice, { to: f.emails, cc: [window.ninjaParentAccess.RECORD_EMAIL], subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
       if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
       // Redrawn after the click has opened the email.
       a.addEventListener("click", () => { allLinks.opened.add(f.key); setTimeout(renderAllLinks, 0); });

@@ -6,6 +6,8 @@
 import { DEFAULT_JR_SKILLS, buildChecklist, parseSkills } from "./jr_skills.js";
 
 export const PARENT_PAGE = "parent.html";
+/** Copied (Cc) on every parent-link email, so the center has a record of what went out. */
+export const RECORD_EMAIL = "oakvilleonca@codeninjas.com";
 const CODE_CHARS = /[^A-Z0-9]/g;
 
 /** "abcd efgh-jklm" -> "ABCD-EFGH-JKLM"; "" when it isn't 12 letters / digits. */
