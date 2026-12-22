@@ -48,6 +48,8 @@ check("work Outlook link", office.startsWith("https://outlook.office.com/mail/de
 check("personal Outlook link", composeLink("live", { bcc: ["a@b.com", "c@d.com"] }).startsWith("https://outlook.live.com/mail/0/deeplink/compose?bcc=a%40b.com;c%40d.com"));
 check("Cc in an Outlook link", composeLink("office", { to: ["p@x.com"], cc: ["rec@cn.com"] }).includes("to=p%40x.com&cc=rec%40cn.com&"));
 check("Cc in a mailto link", composeLink("mailto", { to: ["p@x.com"], cc: ["rec@cn.com"] }).startsWith("mailto:p%40x.com?cc=rec%40cn.com"));
+const { RECORD_BCC } = await import("../js/lib/parent_email.js");
+check("record address", RECORD_BCC === "oakvilleonca@codeninjas.com");
 const mailto = composeLink("mailto", { bcc: ["a@b.com"], subject: "S", body: "x\ny" });
 check("email app link", mailto === "mailto:?bcc=a%40b.com&subject=S&body=x%0D%0Ay", mailto);
 
@@ -57,6 +59,8 @@ check("everyone at once: one email, all parents in Bcc, nobody in To", group.len
 check("everyone at once: general fill-ins", decodeURIComponent(group[0].link).includes("Hi Ninja families, your Ninja will miss their Monday class"));
 
 const many = Array.from({ length: 130 }, (_, i) => ({ emails: [`parent${i}@example.com`], parentName: "P", ninjas: [], days: [] }));
+check("one email to everyone: center in Bcc, not counted as a parent",
+  group.every((b) => b.bcc.includes("oakvilleonca@codeninjas.com") && !b.emails.includes("oakvilleonca@codeninjas.com") && b.link.includes("oakvilleonca%40codeninjas.com")));
 const batches = groupEmailLinks("office", many, { subject: "S", body: "B" });
 check("many parents are split into several emails", batches.length === 3 && batches.every((b) => b.emails.length <= MAX_PER_EMAIL), batches.map((b) => b.emails.length));
 check("every parent is in exactly one batch", batches.flatMap((b) => b.emails).length === 130);
@@ -66,7 +70,7 @@ const longBatches = groupEmailLinks("office", many.slice(0, 60), { subject: "S",
 check("a long message makes smaller batches", longBatches.length > 2, longBatches.map((b) => b.emails.length));
 
 const one = familyEmailLink("office", roy, { subject: "For {ninja}", body });
-check("one email per parent: addressed to them", one.link.includes("to=pat%40roy.ca;alex%40roy.ca") && !one.link.includes("bcc="), one.link);
+check("one email per parent: addressed to them, center in Bcc", one.link.includes("to=pat%40roy.ca;alex%40roy.ca") && one.link.includes("bcc=oakvilleonca%40codeninjas.com"), one.link);
 check("one email per parent: their names filled in", one.subject === "For Sam" && one.body.startsWith("Hi Pat, Sam will miss their Tuesday class"));
 
 // ---- [square bracket] blanks

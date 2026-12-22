@@ -185,6 +185,8 @@ Press **✉ Email parents** at the top of the Ninjas page, or **Email** at the t
 
 **Copy addresses** copies every parent's email address so you can paste them into Bcc yourself.
 
+**Record copy:** every email to parents (from this window, Missed, and the parent links) has **oakvilleonca@codeninjas.com** in **Bcc**, so the center has a copy of what went out; parents don't see it. For **One email to everyone** it is part of the addresses you paste into Bcc. For the other emails it is already filled in, but Outlook on the web doesn't always fill in Bcc from a link: opening the email also copies the address, so if the Bcc line is empty, click **Bcc** and press **Ctrl+V** before you press Send.
+
 **Save as template**: type a name and press **Save template** to keep the subject and message under Start from for the whole team (using the name of an existing template replaces it). See Message templates. **Copy message** copies the message text, in case Outlook cuts off a very long one.
 
 Ninjas with no parent email are listed at the bottom ("not included"). Click a name to open their page and add the parent's email with **Edit**.
@@ -255,12 +257,12 @@ A JR session card is a quick paper summary of one class for the parent. Each car
 Parents can see their own Ninja's **JR skills checklist** and **JR notes** on the parent page, once you give them that Ninja's **parent code**. Each code belongs to one Ninja. Without the right code the page shows nothing, and even with it a parent sees only that one Ninja's first name, belt, checklist and notes: no other Ninja, no parent details, classes or rewards. Admins only.
 
 1. In the JR Ninjas view (or a JR notes window), press **🔗 Parent link** on the Ninja's card. The first time, a code is made for them (like ABCD-EFGH-JKLM).
-2. Press **Email the link to the parent**. Outlook opens a ready-made email to the parent's email on file, with the parent page's address and the code. **oakvilleonca@codeninjas.com** is copied (Cc) on it, so the center keeps a record of every code sent. Check it and press **Send**. (**Copy the message** copies it instead, for example to paste into the CRM.)
+2. Press **Email the link to the parent**. Outlook opens a ready-made email to the parent's email on file, with the parent page's address and the code. **oakvilleonca@codeninjas.com** is in Bcc, so the center keeps a record of every code sent. Check it and press **Send**. (**Copy the message** copies it instead, for example to paste into the CRM.)
 3. The parent opens the page, types the code once, and can tick **Remember the code on this device**.
 
 The email also tells parents what to do if Outlook (or another email app) says it can't open the link or can't verify that it is safe. That warning only means the page is new to Outlook; nothing is wrong with it. They can choose to open it anyway (Continue / Open / Proceed), or copy the address and paste it into their web browser. If a parent calls about it, tell them the same.
 
-**To email every JR family at once**, press **✉ Email all parents their links** in the JR Ninjas view. The window makes a code for every JR Ninja who doesn't have one yet and lists one email per family (brothers and sisters share one email, each with their own code). Press **Open next email** once per family: each press opens the next family's ready-made email in Outlook (with oakvilleonca@codeninjas.com copied, as above), and you press **Send** there. Browsers only let one email open per click. You can also press **Email** on a family's row, or **Copy message** (for families with no parent email, to paste into the CRM). Opened emails are ticked off until you close the app; families who already had a code get the same code again, so re-sending is safe.
+**To email every JR family at once**, press **✉ Email all parents their links** in the JR Ninjas view. The window makes a code for every JR Ninja who doesn't have one yet and lists one email per family (brothers and sisters share one email, each with their own code). Press **Open next email** once per family: each press opens the next family's ready-made email in Outlook (with oakvilleonca@codeninjas.com in Bcc, as above), and you press **Send** there. Browsers only let one email open per click. You can also press **Email** on a family's row, or **Copy message** (for families with no parent email, to paste into the CRM). Opened emails are ticked off until you close the app; families who already had a code get the same code again, so re-sending is safe.
 
 Under **More ▾** in the Parent link window:
 

@@ -1281,6 +1281,18 @@ function renderEmailBlanks() {
 }
 
 // Copy the parents' addresses as the Outlook email opens, ready to paste into Bcc.
+// Outlook on the web doesn't always fill in Bcc from a link, so opening an email also copies the
+// center's record address: if Bcc is empty, staff click Bcc and paste it.
+async function copyRecordBcc(bannerId) {
+  const mail = window.ninjaParentEmail;
+  try {
+    await navigator.clipboard.writeText(mail.RECORD_BCC);
+    showBanner(bannerId, `${mail.RECORD_BCC} goes in Bcc for our records. If Outlook left Bcc empty, click Bcc and press Ctrl+V (it's copied).`, "success");
+  } catch (_) {
+    showBanner(bannerId, `Check that ${mail.RECORD_BCC} is in Bcc before you press Send.`, "success");
+  }
+}
+
 async function copyBccAddresses(emails, which) {
   try {
     await navigator.clipboard.writeText(emails.join("; "));
@@ -1350,7 +1362,7 @@ function renderEmailLinks() {
     }
     batches.forEach((b, i) => {
       const label = batches.length > 1 ? `Open email ${i + 1} of ${batches.length} (${plural(b.emails.length, "parent")})` : `Open email in Outlook (${plural(b.emails.length, "parent")})`;
-      const copy = choice === "mailto" ? null : () => copyBccAddresses(b.emails, batches.length > 1 ? ` for email ${i + 1}` : "");
+      const copy = choice === "mailto" ? null : () => copyBccAddresses(b.bcc, batches.length > 1 ? ` for email ${i + 1}` : "");
       const link = choice === "mailto" ? b.link : mail.composeLink(choice, { subject: b.subject, body: b.body });
       box.appendChild(el("div", { class: "email-batch" }, [emailOpenLink(link, choice === "mailto" ? label.replace(" in Outlook", "") : label, "bcc" + i, choice, copy)]));
     });
@@ -1379,7 +1391,7 @@ function renderEmailLinks() {
       el("span", { class: "muted", text: " " + f.emails.join(", ") }),
       el("div", { class: "muted", text: f.ninjas.map((n) => n.name).join(", ") + (f.days.length ? " \u00b7 " + f.days.join(", ") : "") }),
     ]);
-    const a = emailOpenLink(link, "Open email", "f:" + f.key, choice);
+    const a = emailOpenLink(link, "Open email", "f:" + f.key, choice, choice === "mailto" ? null : () => copyRecordBcc("emailBanner"));
     a.addEventListener("click", () => setTimeout(renderEmailLinks, 0));
     list.appendChild(el("div", { class: "email-family" }, [who, a]));
   });
@@ -1430,7 +1442,7 @@ function renderMissedLinks(box) {
     }
     if (f.emails.length) {
       const { link } = mail.familyEmailLink(choice, f, text);
-      const a = emailOpenLink(link, "Email", "e:" + f.key, choice);
+      const a = emailOpenLink(link, "Email", "e:" + f.key, choice, choice === "mailto" ? null : () => copyRecordBcc("emailBanner"));
       a.className = "btn-secondary btn-small email-open" + (emailOpened.has("e:" + f.key) ? " opened" : "");
       buttons.appendChild(a);
     }
@@ -1538,8 +1550,9 @@ async function copyText(text, what) {
 }
 document.getElementById("emailCopyAddresses").addEventListener("click", () => {
   const { families } = emailState();
-  const addresses = [...new Set(families.flatMap((f) => f.emails))];
-  if (!addresses.length) return showBanner("emailBanner", "There are no addresses to copy.", "error");
+  const parents = [...new Set(families.flatMap((f) => f.emails))];
+  if (!parents.length) return showBanner("emailBanner", "There are no addresses to copy.", "error");
+  const addresses = window.ninjaParentEmail.withRecord(parents); // + the center's record address
   copyText(addresses.join("; "), plural(addresses.length, "address", "addresses"));
 });
 document.getElementById("emailCopyMessage").addEventListener("click", () => {
@@ -2396,14 +2409,14 @@ function renderParentLink() {
   document.getElementById("parentLinkPage").textContent = "Parent page: " + page;
   const emails = mail.splitEmails(family && family.email);
   document.getElementById("parentLinkTo").textContent = emails.length
-    ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}), with ${access.RECORD_EMAIL} copied (Cc) for our records. You check it and press Send in Outlook.`
+    ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}), with ${mail.RECORD_BCC} in Bcc for our records. You check it and press Send in Outlook.`
     : "There is no parent email on file for this Ninja, so the email opens without an address: type it in, or add it with Edit on the Ninja's page first.";
   const message = access.parentLinkEmail({ ninja: name, parent: family && family.name, link: page, code });
   let choice = "office";
   try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
   if (!mail.OUTLOOK_CHOICES[choice]) choice = "office";
   const link = document.getElementById("parentLinkEmail");
-  link.href = code ? mail.composeLink(choice, { to: emails, cc: [access.RECORD_EMAIL], subject: message.subject, body: message.body }) : "#";
+  link.href = code ? mail.composeLink(choice, { to: emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }) : "#";
   if (choice === "mailto") link.removeAttribute("target"); else link.target = "_blank";
   link.classList.toggle("disabled", !code);
   document.getElementById("parentLinkCopy").disabled = !code;
@@ -2440,6 +2453,9 @@ async function openParentLink(person) {
   await loadParentCode(false);
 }
 
+document.getElementById("parentLinkEmail").addEventListener("click", () => {
+  if (parentLink && parentLink.code && document.getElementById("parentLinkEmail").target === "_blank") copyRecordBcc("parentLinkBanner");
+});
 document.getElementById("parentLinkCopy").addEventListener("click", async () => {
   if (!parentLink || !parentLink.code) return;
   const { subject, body } = parentLink.message;
@@ -2498,7 +2514,7 @@ function renderAllLinks() {
   const kids = allLinks.families.reduce((n, f) => n + f.kids.length, 0);
   document.getElementById("allLinksSummary").textContent =
     `${plural(kids, "JR Ninja")} in ${plural(allLinks.families.length, "family", "families")}: ` +
-    `${plural(withEmail.length, "email")} to send (each copies ${window.ninjaParentAccess.RECORD_EMAIL} for our records)` + (noEmail.length ? `, ${plural(noEmail.length, "family", "families")} with no parent email (copy their message instead)` : "") + ".";
+    `${plural(withEmail.length, "email")} to send (each with ${window.ninjaParentEmail.RECORD_BCC} in Bcc for our records)` + (noEmail.length ? `, ${plural(noEmail.length, "family", "families")} with no parent email (copy their message instead)` : "") + ".";
   const next = document.getElementById("allLinksNext");
   next.textContent = left ? `Open next email (${left} left)` : withEmail.length ? "All emails opened" : "No emails to open";
   next.disabled = !left;
@@ -2514,10 +2530,14 @@ function renderAllLinks() {
     if (f.emails.length) {
       const opened = allLinks.opened.has(f.key);
       const a = el("a", { class: "btn-primary btn-small all-links-open" + (opened ? " opened" : ""), "data-key": f.key,
-        href: mail.composeLink(choice, { to: f.emails, cc: [window.ninjaParentAccess.RECORD_EMAIL], subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
+        href: mail.composeLink(choice, { to: f.emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
       if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
       // Redrawn after the click has opened the email.
-      a.addEventListener("click", () => { allLinks.opened.add(f.key); setTimeout(renderAllLinks, 0); });
+      a.addEventListener("click", () => {
+        allLinks.opened.add(f.key);
+        if (choice !== "mailto") copyRecordBcc("allLinksBanner");
+        setTimeout(renderAllLinks, 0);
+      });
       actions.appendChild(a);
     }
     const copy = el("button", { class: "btn-secondary btn-small", type: "button", text: "Copy message" });

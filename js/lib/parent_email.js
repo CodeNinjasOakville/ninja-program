@@ -10,6 +10,14 @@ export const OUTLOOK_CHOICES = {
   mailto: { label: "This computer's email app", base: "mailto:" },
 };
 
+/** Blind-copied (Bcc) on every email to parents, so the center has a record of what went out. */
+export const RECORD_BCC = "oakvilleonca@codeninjas.com";
+/** A Bcc list with the center's record address added (once). */
+export const withRecord = (emails) => {
+  const list = [...(emails || [])];
+  return list.some((e) => String(e).toLowerCase() === RECORD_BCC) ? list : [...list, RECORD_BCC];
+};
+
 /** Outlook keeps working with long links, but very long ones can be cut off; stay well under. */
 export const MAX_LINK_LENGTH = 7500;
 /** Most parents in one Bcc email (Outlook allows more; smaller batches are less likely to be flagged as spam). */
@@ -309,7 +317,7 @@ export function groupEmailLinks(choice, families, { subject = "", body = "", day
   const addresses = [];
   families.forEach((f) => f.emails.forEach((e) => { if (!addresses.includes(e)) addresses.push(e); }));
   const filled = { subject: fillTemplate(fillBlanks(subject, blanks), null, { day }), body: fillTemplate(fillBlanks(body, blanks), null, { day }) };
-  const base = composeLink(choice, { bcc: [], ...filled }).length;
+  const base = composeLink(choice, { bcc: [RECORD_BCC], ...filled }).length;
   const batches = [];
   let current = [];
   let length = base;
@@ -324,7 +332,8 @@ export function groupEmailLinks(choice, families, { subject = "", body = "", day
     length += extra;
   });
   if (current.length) batches.push(current);
-  return batches.map((emails) => ({ emails, ...filled, link: composeLink(choice, { bcc: emails, ...filled }) }));
+  // emails = the parents in this email; bcc = them and the center's record address.
+  return batches.map((emails) => ({ emails, bcc: withRecord(emails), ...filled, link: composeLink(choice, { bcc: withRecord(emails), ...filled }) }));
 }
 
 /** A text for one family, with their names and the blanks filled in. */
@@ -335,5 +344,5 @@ export function familyText(family, text, { day = "", blanks = {} } = {}) {
 /** One personal email per family: { link, subject, body } with their names filled in. */
 export function familyEmailLink(choice, family, { subject = "", body = "", day = "", blanks = {} } = {}) {
   const filled = { subject: fillTemplate(fillBlanks(subject, blanks), family, { day }), body: fillTemplate(fillBlanks(body, blanks), family, { day }) };
-  return { ...filled, link: composeLink(choice, { to: family.emails, ...filled }) };
+  return { ...filled, link: composeLink(choice, { to: family.emails, bcc: [RECORD_BCC], ...filled }) };
 }
