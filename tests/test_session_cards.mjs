@@ -72,6 +72,10 @@ check("parent view: no skill list = the starter list", parentPortalModel({ name:
 const email = parentLinkEmail({ ninja: "Mia Lee", parent: "Anna Lee", link: "https://x/parent.html", code: "ABCD-EFGH-JKLM" });
 check("email: subject has the first name only", email.subject === "Mia's JR progress page at Code Ninjas", email.subject);
 check("email: greeting, link and code", /^Hi Anna,/.test(email.body) && email.body.includes("https://x/parent.html") && email.body.includes("ABCD-EFGH-JKLM"));
+check("email: what to do if Outlook says the link isn't safe",
+  /can't verify that it is safe/.test(email.body) && /paste it into your web browser/.test(email.body));
+check("email: names the page's address so the parent can check it",
+  parentLinkEmail({ ninja: "Mia", link: "https://cn.github.io/ninja-program/parent.html", code: "c" }).body.includes("starts with cn.github.io"));
 check("email: no full last name", !email.body.includes("Lee"));
 check("email: no parent name", /^Hi,/.test(parentLinkEmail({ ninja: "Mia", parent: "", link: "l", code: "c" }).body));
 

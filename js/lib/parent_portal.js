@@ -75,6 +75,15 @@ export function parentLinkEmail({ ninja, parent, link, code, kids }) {
   const hello = firstName(parent);
   const names = joinNames(list.map((k) => k.name));
   const one = list.length === 1;
+  let host = "";
+  try { host = new URL(link).host; } catch (_) { /* not a full address */ }
+  // Outlook sometimes won't open a link it hasn't seen before ("can't verify this link is safe").
+  const safety =
+    `If Outlook (or your email app) says it can't open the link or can't verify that it is safe, don't worry: ` +
+    `that only happens because our progress page is new to it. The page is ours` + (host ? ` (the address starts with ${host})` : "") +
+    `, and it only shows the checklist and notes once you type in the code. ` +
+    `You can choose to open it anyway (the button may say Continue, Open or Proceed), ` +
+    `or copy the address above and paste it into your web browser's address bar.\n\n`;
   const codeStep = one
     ? `2. Type in ${names}'s parent code: ${list[0].code}\n`
     : `2. Type in the parent code of the Ninja you want to see:\n` + list.map((k) => `   ${k.name}: ${k.code}\n`).join("");
@@ -85,6 +94,7 @@ export function parentLinkEmail({ ninja, parent, link, code, kids }) {
       `You can now follow ${names}'s progress in our JR program online: the skills checklist and the notes our senseis write after class.\n\n` +
       `1. Open this page: ${link}\n` +
       codeStep + `\n` +
+      safety +
       (one
         ? `The code only shows ${names}'s checklist and notes. Please keep it private: anyone who has it can see them. `
         : `Each code only shows that one Ninja's checklist and notes. Please keep the codes private: anyone who has one can see them. `) +
