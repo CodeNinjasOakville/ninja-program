@@ -1070,7 +1070,15 @@ document.getElementById("printBeltListActiveBtn").addEventListener("click", asyn
 
 // ---- Email parents (opens ready-made emails in Outlook on the web; js/lib/parent_email.js) ----
 
-const EMAIL_OUTLOOK_KEY = "ninja.emailOutlook";
+// Which Outlook opens the emails, remembered per computer. (The key was renamed when sending from
+// the center's mailbox became the default, so every computer starts on it once.)
+const EMAIL_OUTLOOK_KEY = "ninja.emailFrom";
+function savedEmailChoice() {
+  const choices = window.ninjaParentEmail.OUTLOOK_CHOICES;
+  let choice = "";
+  try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || ""; } catch (_) { /* storage blocked */ }
+  return choices[choice] ? choice : window.ninjaParentEmail.DEFAULT_OUTLOOK;
+}
 const emailDraft = { subject: "", body: "", template: "blank", blanks: {} }; // blanks: "first day" (lowercase) -> what was typed
 const emailMissed = { day: "", picked: new Set(), text: "" }; // the "missed a class" choice: class rows ticked
 const emailOpened = new Set(); // which emails were opened while the window is up ("✓ Opened")
@@ -1187,9 +1195,7 @@ function openEmailParents(preferred, missedDay) {
   if (!outlook.options.length) {
     Object.entries(mail.OUTLOOK_CHOICES).forEach(([id, c]) => outlook.appendChild(el("option", { value: id, text: c.label })));
   }
-  let savedOutlook = "office";
-  try { savedOutlook = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
-  outlook.value = mail.OUTLOOK_CHOICES[savedOutlook] ? savedOutlook : "office";
+  outlook.value = savedEmailChoice();
   document.getElementById("emailSubject").value = emailDraft.subject;
   document.getElementById("emailBody").value = emailDraft.body;
   emailOpened.clear();
@@ -2412,9 +2418,7 @@ function renderParentLink() {
     ? `The email goes to ${family.name ? family.name + " " : ""}(${emails.join(", ")}), with ${mail.RECORD_BCC} in Bcc for our records. You check it and press Send in Outlook.`
     : "There is no parent email on file for this Ninja, so the email opens without an address: type it in, or add it with Edit on the Ninja's page first.";
   const message = access.parentLinkEmail({ ninja: name, parent: family && family.name, link: page, code });
-  let choice = "office";
-  try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
-  if (!mail.OUTLOOK_CHOICES[choice]) choice = "office";
+  const choice = savedEmailChoice();
   const link = document.getElementById("parentLinkEmail");
   link.href = code ? mail.composeLink(choice, { to: emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }) : "#";
   if (choice === "mailto") link.removeAttribute("target"); else link.target = "_blank";
@@ -2499,9 +2503,7 @@ function allLinksMessage(f) {
 }
 
 function allLinksChoice() {
-  let choice = "office";
-  try { choice = localStorage.getItem(EMAIL_OUTLOOK_KEY) || "office"; } catch (_) { /* storage blocked */ }
-  return window.ninjaParentEmail.OUTLOOK_CHOICES[choice] ? choice : "office";
+  return savedEmailChoice();
 }
 
 function renderAllLinks() {

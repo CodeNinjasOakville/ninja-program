@@ -13,6 +13,8 @@ export const OUTLOOK_CHOICES = {
   live: { label: "Outlook on the web - personal (outlook.live.com)", base: "https://outlook.live.com/mail/0/deeplink/compose" },
   mailto: { label: "This computer's email app", base: "mailto:" },
 };
+/** What "Open in" starts on until someone picks something else on that computer. */
+export const DEFAULT_OUTLOOK = "center";
 
 /** Blind-copied (Bcc) on every email to parents, so the center has a record of what went out. */
 export const RECORD_BCC = "oakvilleonca@codeninjas.com";
