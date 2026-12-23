@@ -4,7 +4,11 @@
 //
 // Rows are Active Ninjas class rows (name, ninja_uid, day, family_name, family_email).
 
+// "center" opens the draft in the center's own mailbox (Outlook on the web's address for a shared
+// mailbox someone has access to), so it is sent from oakvilleonca@codeninjas.com.
+export const CENTER_MAILBOX = "oakvilleonca@codeninjas.com";
 export const OUTLOOK_CHOICES = {
+  center: { label: `Outlook on the web - send from ${CENTER_MAILBOX}`, base: `https://outlook.office.com/mail/${CENTER_MAILBOX}/deeplink/compose` },
   office: { label: "Outlook on the web - work / school (outlook.office.com)", base: "https://outlook.office.com/mail/deeplink/compose" },
   live: { label: "Outlook on the web - personal (outlook.live.com)", base: "https://outlook.live.com/mail/0/deeplink/compose" },
   mailto: { label: "This computer's email app", base: "mailto:" },
