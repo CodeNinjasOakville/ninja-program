@@ -4,7 +4,7 @@ import { openDatabase, closeDatabase, conn } from "../js/core/db.js";
 import { handleRequest } from "../js/api/index.js";
 import { todayISO } from "../js/lib/util.js";
 import {
-  MAX_FILE_BYTES, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, queueOrder,
+  MAX_FILE_BYTES, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, queueOrder, saleDaysFrom, wholeNumber,
 } from "../js/lib/print_queue.js";
 
 const call = (method, url, body) => handleRequest(method, url, body);
@@ -133,6 +133,68 @@ const classes = conn.all("SELECT id, day, time_slot FROM active_ninjas WHERE nin
 await call("POST", "/api/active-ninjas/person", { uid, name: "Mia Lee-Wong", original_name: "Mia Lee", sessions: classes });
 check("prints follow a renamed Ninja",
   conn.all("SELECT DISTINCT name FROM print_queue WHERE ninja_uid = ?", [uid]).map((r) => r.name).join() === "Mia Lee-Wong");
+
+// ---- Prints nobody collected, for sale to other Ninjas
+check("whole numbers only for days and prices", wholeNumber("12", 1, 365) === 12 && wholeNumber("0", 1, 365) === null &&
+  wholeNumber("1.5", 1, 365) === null && wholeNumber("", 1, 365) === null && wholeNumber(-3, 1, 365) === null);
+check("30 days unless the setting says otherwise", saleDaysFrom(null) === 30 && saleDaysFrom(["45"]) === 45 && saleDaysFrom(["x"]) === 30);
+
+const ago = (n) => { const [y, m, d] = todayISO().split("-").map(Number); return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10); };
+const receipts = () => conn.get("SELECT COUNT(*) AS n FROM receipts").n;
+const printed = async (description, days) => {
+  const { id } = await call("POST", "/api/prints", { name: "Mia Lee-Wong", description, promised_date: ago(days) });
+  await call("POST", `/api/prints/${id}/printed`, { printed_date: ago(days) });
+  return id;
+};
+const old = await printed("Old owl", 30), fresh = await printed("Fresh fox", 29);
+const waiting = await call("POST", "/api/prints", { name: "Mia Lee-Wong", description: "Not printed" });
+const sellable = async () => (await call("GET", "/api/prints")).to_give.filter((p) => p.can_sell).map((p) => p.id);
+check("can be sold from day 30, not day 29", same(await sellable(), [old]), await sellable());
+check("too early, not printed or a bad price is refused",
+  /waited 29 of the 30 days/.test(await fails(call("POST", `/api/prints/${fresh}/sale`, { price: 5 }))) &&
+  /hasn't been marked printed/.test(await fails(call("POST", `/api/prints/${waiting.id}/sale`, { price: 5 }))) &&
+  /whole number/.test(await fails(call("POST", `/api/prints/${old}/sale`, { price: "" }))) &&
+  /whole number/.test(await fails(call("POST", `/api/prints/${old}/sale`, { price: 2.5 }))));
+check("the number of days must make sense", /1 to 365/.test(await fails(call("PUT", "/api/settings/print_sale_days", { values: ["0"] }))) &&
+  /1 to 365/.test(await fails(call("PUT", "/api/settings/print_sale_days", { values: [] }))));
+await call("PUT", "/api/settings/print_sale_days", { values: ["10"] });
+check("changing the days in Settings changes what can be sold", same(await sellable(), [old, fresh]), await sellable());
+await call("PUT", "/api/settings/print_sale_days", { values: ["30"] });
+
+const before = { receipts: receipts(), owed: await printsOwed("Mia Lee-Wong") };
+check("only a print that is for sale can be sold", /not up for sale/.test(await fails(call("POST", `/api/prints/${old}/sold`, { name: "Sam Park" }))));
+await call("POST", `/api/prints/${old}/sale`, { price: "8" });
+list = await call("GET", "/api/prints");
+check("it moves from 'to hand out' to 'for sale' with its price",
+  list.to_give.every((p) => p.id !== old) && list.for_sale.length === 1 && list.for_sale[0].id === old && list.for_sale[0].sale_price === 8, list);
+await call("POST", `/api/prints/${old}/sale`, { price: 6 });
+check("the price can be changed", (await call("GET", "/api/prints")).for_sale[0].sale_price === 6);
+check("while for sale it can't be handed out or go back to the queue",
+  /Take it off sale/.test(await fails(call("POST", `/api/prints/${old}/given`, {}))) && /Take it off sale/.test(await fails(call("POST", `/api/prints/${old}/unprinted`))));
+await call("POST", `/api/prints/${old}/unsale`);
+list = await call("GET", "/api/prints");
+check("off sale goes back to 'to hand out'", list.for_sale.length === 0 && list.to_give.some((p) => p.id === old && p.can_sell && !p.sale_price));
+
+await call("POST", `/api/prints/${old}/sale`, { price: 7 });
+check("a buyer is needed, and not the Ninja it was printed for",
+  /Pick the Ninja/.test(await fails(call("POST", `/api/prints/${old}/sold`, { name: " " }))) &&
+  /printed for Mia Lee-Wong/.test(await fails(call("POST", `/api/prints/${old}/sold`, { name: "mia lee-wong" }))));
+await call("POST", `/api/prints/${old}/sold`, { name: "sam park" });
+list = await call("GET", "/api/prints");
+const soldRow = list.given.find((p) => p.id === old);
+check("sold moves to 'handed out' with the buyer and price",
+  list.for_sale.length === 0 && soldRow && soldRow.sold_to === "Sam Park" && soldRow.sale_price === 7 && soldRow.given_date === todayISO(), soldRow);
+check("selling changes nobody's rewards", receipts() === before.receipts && (await printsOwed("Mia Lee-Wong")) === before.owed);
+check("can't be sold twice", /already sold to Sam Park/.test(await fails(call("POST", `/api/prints/${old}/sold`, { name: "Sam Park" }))));
+const profile = async (name) => (await call("GET", "/api/ninjas/" + conn.get("SELECT uid FROM ninjas WHERE name = ?", [name]).uid)).prints;
+const buyer = await profile("Sam Park"), first = await profile("Mia Lee-Wong");
+check("both profiles say what happened", same(buyer.bought.map((p) => p.id), [old]) && buyer.given.every((p) => p.id !== old) &&
+  same(first.sold.map((p) => p.id), [old]) && first.given.every((p) => p.id !== old), { buyer, first });
+conn.run("UPDATE ninjas SET name = 'Sam Parker' WHERE name = 'Sam Park'");
+check("the buyer's name follows a rename", (await call("GET", "/api/prints")).given.find((p) => p.id === old).sold_to === "Sam Parker");
+await call("POST", `/api/prints/${old}/ungiven`);
+list = await call("GET", "/api/prints");
+check("undoing a sale puts it back up for sale at the same price", list.for_sale.length === 1 && list.for_sale[0].sale_price === 7 && !list.for_sale[0].sold_to, list.for_sale);
 
 closeDatabase();
 finish("print queue");

@@ -94,6 +94,12 @@ begin
   end if;
 end $$;
 
+-- Added later (printed 3D prints nobody collected can be sold to another Ninja for Ninja Bucks).
+alter table public.print_queue add column if not exists sale_price integer;
+alter table public.print_queue add column if not exists sale_date text;
+alter table public.print_queue add column if not exists sold_to text;
+alter table public.print_queue add column if not exists sold_to_uid text;
+
 -- Added later: text messages from families, from the CRM's "new inbound text" emails
 -- (supabase/functions/lead-inquiry). status is 'new' until someone presses Done ('' after that).
 create table if not exists public.lead_messages (
@@ -376,6 +382,26 @@ begin
     execute format('create trigger guard_admin_only before insert or update on public.%I for each row execute function public.guard_admin_only()', t);
   end loop;
 end $$;
+
+-- 3D prints for sale: only an admin puts a print up for sale, changes its price or takes it off sale.
+-- From a regular account the saved price is kept (not refused), so an out-of-date copy of a print in
+-- someone's browser can't undo an admin's price when they edit or sell it.
+create or replace function public.guard_print_sale() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if public.acting_as_admin() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.sale_price := null;
+    new.sale_date := null;
+  else
+    new.sale_price := old.sale_price;
+    new.sale_date := old.sale_date;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_print_sale on public.print_queue;
+create trigger guard_print_sale before insert or update on public.print_queue
+  for each row execute function public.guard_print_sale();
 
 -- What the app asks at sign-in and every sync: am I an admin, am I locked?
 create or replace function public.my_profile() returns jsonb

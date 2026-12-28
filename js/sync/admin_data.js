@@ -14,7 +14,7 @@ export const SHEET_NAMES = {
 export const ACTION_NAMES = { added: "Added", changed: "Changed", deleted: "Deleted", restored: "Restored" };
 
 // Columns people never need to see in the log.
-const HIDDEN = new Set(["uid", "ninja_uid", "family_uid", "inquiry_message_id", "email_message_id"]);
+const HIDDEN = new Set(["uid", "ninja_uid", "sold_to_uid", "family_uid", "inquiry_message_id", "email_message_id"]);
 const FIELD_NAMES = {
   ninja_name: "child", name: "name", parent_name: "parent", phone_number: "phone", day: "day", time_slot: "time",
   is_ai: "AI", is_jr: "JR", old_belt: "old belt", new_belt: "new belt", reward_type: "reward", gbs_date: "GBS date",

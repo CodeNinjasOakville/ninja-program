@@ -291,7 +291,8 @@
     <section id="tab-prints" class="tab-panel">
       <p class="page-intro">Prints promised to Ninjas, <b>first come, first printed</b> (oldest promised date at the top).
         Keep a link to the model and/or the file itself with each one. Press <b>&#10004; Printed</b> when it's done
-        and the next one is up; it then waits under <b>To hand out</b> until you press <b>&#10003; Given</b>.</p>
+        and the next one is up; it then waits under <b>To hand out</b> until you press <b>&#10003; Given</b>. Prints nobody collected can go
+        <b>For sale</b> to other Ninjas for Ninja Bucks.</p>
       <div class="panel-header">
         <input type="text" id="printsSearch" class="panel-search" placeholder="Search name, print, file&hellip;">
         <div class="spacer"></div>
@@ -300,6 +301,7 @@
       <div class="view-toggle">
         <button class="toggle-btn active" id="printsQueuedBtn">Queue</button>
         <button class="toggle-btn" id="printsToGiveBtn">To hand out</button>
+        <button class="toggle-btn" id="printsSaleBtn">For sale</button>
         <button class="toggle-btn" id="printsGivenBtn">Handed out</button>
         <span class="muted" id="printsCountLabel"></span>
       </div>
@@ -307,7 +309,7 @@
       <div class="table-wrap">
         <table id="printsTable">
           <thead>
-            <tr><th>#</th><th>Ninja</th><th>Print</th><th>Model</th><th id="printsDateHead">Promised</th><th></th></tr>
+            <tr><th>#</th><th id="printsNameHead">Ninja</th><th>Print</th><th>Model</th><th id="printsDateHead">Promised</th><th></th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -354,6 +356,12 @@
         <p class="muted"><strong>Belt Colors</strong> order matters - list them lowest to highest.
           That order is what the Rewards owed list uses to work out how many levels someone progressed.</p>
         <div id="settingsFields"></div>
+        <div class="settings-field">
+          <label for="saleDaysSetting">Days before a printed 3D print can be sold</label>
+          <p class="muted">Counted from the day it was printed. After that an admin can put it up for sale (Belts &amp; Rewards
+            &rarr; 3D print queue &rarr; To hand out).</p>
+          <input type="number" id="saleDaysSetting" min="1" max="365" step="1">
+        </div>
         <button class="btn-primary admin-only" id="saveSettingsBtn">Save Settings</button>
         <div class="banner" id="settingsBanner"></div>
       </div>
@@ -533,7 +541,7 @@
           <input type="date" id="pf_printed">
         </div>
         <div class="field" id="pf_given_field" style="display:none;">
-          <label for="pf_given">Handed out on</label>
+          <label for="pf_given">Handed out / sold on</label>
           <input type="date" id="pf_given">
         </div>
       </div>
@@ -558,6 +566,45 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="printedCancel">Cancel</button>
         <button class="btn-primary" id="printedSubmit">Mark printed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Put a 3D print up for sale / change its price (admins) ============ -->
+  <div class="modal-overlay" id="saleModalOverlay">
+    <div class="modal">
+      <h2 id="saleModalTitle">Put up for sale</h2>
+      <p class="muted" id="saleIntro"></p>
+      <div class="banner error" id="saleError"></div>
+      <div class="field">
+        <label for="sale_price">Price in Ninja Bucks</label>
+        <input type="number" id="sale_price" min="1" max="1000" step="1">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="saleCancel">Cancel</button>
+        <button class="btn-primary" id="saleSubmit">Put up for sale</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Sell a 3D print to another Ninja ============ -->
+  <div class="modal-overlay" id="sellModalOverlay">
+    <div class="modal">
+      <h2>Sell 3D print</h2>
+      <p class="muted" id="sellIntro"></p>
+      <div class="banner error" id="sellError"></div>
+      <div class="field">
+        <label for="sell_name">Who is buying it?</label>
+        <input type="text" id="sell_name" list="printNinjaOptions" autocomplete="off" placeholder="Start typing a name&hellip;">
+      </div>
+      <div class="field">
+        <label for="sell_date">Sold on</label>
+        <input type="date" id="sell_date">
+      </div>
+      <p class="muted" id="sellHint"></p>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="sellCancel">Cancel</button>
+        <button class="btn-primary" id="sellSubmit">Mark sold</button>
       </div>
     </div>
   </div>

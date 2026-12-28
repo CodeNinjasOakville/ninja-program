@@ -270,6 +270,32 @@ await setMember(A.client, (await loadTeam(A.client)).find((m) => m.email === "b@
 await sync(B3);
 check("promoted without signing in again: every lead and message arrives", names(B3) === "Lead One,New Inquiry,Past Lead,Undated Lead" && local(B3, "SELECT * FROM lead_messages").length === 1, names(B3));
 
+// ---- 3D prints for sale: an admin sets the price, a regular account can only sell
+mock.setRole("b@example.com", "staff");
+await sync(B3);
+await api(A, "POST", "/api/prints", { name: "Print Kid", description: "Sale dragon", promised_date: dayFrom(-60) });
+const saleId = local(A, "SELECT id FROM print_queue WHERE description = 'Sale dragon'")[0].id;
+await api(A, "POST", `/api/prints/${saleId}/printed`, { printed_date: dayFrom(-40) });
+await sync(A); await sync(B3);
+const onServer = () => server("print_queue").find((r) => r.description === "Sale dragon");
+const bSale = () => local(B3, "SELECT * FROM print_queue WHERE description = 'Sale dragon'")[0];
+const noPrice = await tryApi(B3, "POST", `/api/prints/${bSale().id}/sale`, { price: 1 });
+check("a regular account can't put a print up for sale", noPrice.error && /Only an admin/.test(noPrice.error.message), noPrice);
+const noDays = await tryApi(B3, "PUT", "/api/settings/print_sale_days", { values: ["1"] });
+check("a regular account can't change the number of days", noDays.error && /Only an admin/.test(noDays.error.message), noDays);
+await api(A, "POST", `/api/prints/${local(A, "SELECT id FROM print_queue WHERE description = 'Sale dragon'")[0].id}/sale`, { price: 9 });
+await sync(A); await sync(B3);
+check("the price reaches the regular account", bSale().sale_price === 9, bSale());
+as(B3); conn.run("UPDATE print_queue SET sale_price = 1 WHERE id = ?", [bSale().id]);
+await sync(B3); await sync(B3);
+check("a price changed by getting around the app is not kept, and is put back", onServer().sale_price === 9 && bSale().sale_price === 9, [onServer(), bSale()]);
+const offSale = await tryApi(B3, "POST", `/api/prints/${bSale().id}/unsale`);
+check("a regular account can't take it off sale", offSale.error && /Only an admin/.test(offSale.error.message));
+await api(B3, "POST", `/api/prints/${bSale().id}/sold`, { name: "Buyer Kid" });
+await sync(B3); await sync(A);
+check("a regular account can sell it, and the admin sees who bought it", onServer().sold_to === "Buyer Kid" && onServer().sale_price === 9 &&
+  local(A, "SELECT sold_to FROM print_queue WHERE description = 'Sale dragon'")[0].sold_to === "Buyer Kid", onServer());
+
 // ---- the website was published before the database upgrade: a clear message
 const old = createMockSupabase();
 const oldFetch = async (url, init) => (/\/rpc\/my_profile/.test(url)
@@ -290,6 +316,8 @@ for (const name of ["my_profile", "team_members", "set_member", "guard_admin_onl
   check(`schema.sql defines ${name}`, new RegExp(`create or replace function public\\.${name}\\(`).test(sql));
 }
 check("schedule, parents and settings are guarded", /array\['ninjas', 'active_ninjas', 'families', 'settings'\] loop[\s\S]*?create trigger guard_admin_only before insert or update/.test(sql));
+check("the price of a 3D print is guarded", /create or replace function public\.guard_print_sale\(/.test(sql) &&
+  /create trigger guard_print_sale before insert or update on public\.print_queue/.test(sql));
 const afterLoop = sql.slice(sql.indexOf("create policy team_all"));
 for (const t of ["leads", "lead_messages"]) check(`${t}: the everyone-policy is replaced by an admins one`, afterLoop.includes(`drop policy if exists team_all on public.${t};`) && afterLoop.includes(`create policy admins_all on public.${t}`));
 check("regular accounts read upcoming GBS only", /create policy staff_upcoming on public\.leads for select[\s\S]*?inquiry_status, ''\) <> 'new'[\s\S]*?gbs_day\(gbs_date/.test(sql));

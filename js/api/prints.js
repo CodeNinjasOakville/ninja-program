@@ -2,24 +2,35 @@
 // One row per print promised to a Ninja: what it is, where the model is (link and/or a small file
 // kept in the row, like every other shared sheet), the date it was promised, and the date it was
 // printed (blank while it is waiting) and the date it was handed out. Rules are in js/lib/print_queue.js.
-// Three lists: the queue (not printed), "to hand out" (printed, not given yet) and "handed out".
+// Lists: the queue (not printed), "to hand out" (printed, not given yet), "for sale" and "handed out".
+//
+// For sale: a print that waited under "to hand out" for the days set in Settings (30 to start with)
+// can be put up for sale by an admin for a price in Ninja Bucks (sale_price). Any staff member can then
+// sell it to another Ninja (sold_to, given_date). Selling never changes Rewards owed for anyone: the Ninja
+// it was printed for is still owed their print, and the buyer's coins are taken by hand.
 //
 // The queue does NOT change "3D prints owed" on Rewards owed by itself. Marking a print as handed
 // out only records it as given when record_given is sent (staff confirm it), which adds a normal
 // "3D Print" row to Rewards given (and can be undone there like any other).
 
-import { conn } from "../core/db.js";
+import { conn, getSetting } from "../core/db.js";
+import { requireAdmin } from "../core/role.js";
 import { route } from "./router.js";
 import { ApiError, pyStr, todayISO } from "../lib/util.js";
 import { nameKey } from "../lib/belt_match.js";
 import { ninjasNamed } from "../lib/ninjas.js";
 import { getSummary } from "../lib/rewards.js";
 import {
-  MAX_FILE_BYTES, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, givenOrder, printedOrder, queueOrder, sizeText,
+  MAX_FILE_BYTES, MAX_SALE_PRICE, SALE_DAYS_SETTING, base64Size, cleanDate, cleanFileName, cleanLink, daysBetween, givenOrder,
+  printedOrder, queueOrder, saleDaysFrom, saleOrder, sizeText, wholeNumber,
 } from "../lib/print_queue.js";
 
 // Everything but the file itself (which can be large): lists never load it.
-const LIST_COLUMNS = "id, name, ninja_uid, description, model_link, file_name, file_type, file_size, promised_date, printed_date, given_date, created_at";
+const LIST_COLUMNS = "id, name, ninja_uid, description, model_link, file_name, file_type, file_size, promised_date, printed_date, given_date, " +
+  "sale_price, sale_date, sold_to, sold_to_uid, created_at";
+
+const saleDays = () => saleDaysFrom(getSetting(SALE_DAYS_SETTING, null));
+const isForSale = (r) => !!(r.printed_date && !r.given_date && r.sale_price);
 
 /** 3D prints still owed on Rewards owed, by Ninja name (case/spacing ignored). */
 function printsOwedByName() {
@@ -30,32 +41,47 @@ function printsOwedByName() {
 
 /**
  * Every print, each with has_file, its place in the queue (1 = up next) and, if queued, days waited.
- * {queued: [printing order], to_give: [printed, not handed out; oldest printed first], given: [newest first]}
+ * {queued: [printing order], to_give: [printed, not handed out; oldest printed first],
+ *  for_sale: [longest up for sale first], given: [handed out or sold, newest first], sale_days}
+ * to_give rows have can_sell: waited long enough for an admin to put them up for sale.
  */
 export function listPrints() {
   const rows = conn.all(`SELECT ${LIST_COLUMNS}, (file_data IS NOT NULL AND file_data <> '') AS has_file FROM print_queue`);
   const today = todayISO();
   const queued = rows.filter((r) => !r.printed_date).sort(queueOrder);
-  const toGive = rows.filter((r) => r.printed_date && !r.given_date).sort((a, b) => printedOrder(b, a));
+  const toGive = rows.filter((r) => r.printed_date && !r.given_date && !isForSale(r)).sort((a, b) => printedOrder(b, a));
+  const forSale = rows.filter(isForSale).sort(saleOrder);
+  const days = saleDays();
   const given = rows.filter((r) => r.printed_date && r.given_date).sort(givenOrder);
   const owed = printsOwedByName();
   queued.forEach((r, i) => {
     r.position = i + 1;
     r.waiting_days = daysBetween(r.promised_date, today);
   });
-  toGive.forEach((r) => { r.waiting_days = daysBetween(r.printed_date, today); });
+  [...toGive, ...forSale].forEach((r) => { r.waiting_days = daysBetween(r.printed_date, today); });
+  toGive.forEach((r) => { r.can_sell = r.waiting_days >= days; });
+  // The buyer's name follows their Ninja record, so renaming them renames them here too.
+  const names = new Map(rows.some((r) => r.sold_to_uid) ? conn.all("SELECT uid, name FROM ninjas").map((n) => [n.uid, n.name]) : []);
   for (const r of rows) {
+    if (r.sold_to_uid && names.has(r.sold_to_uid)) r.sold_to = names.get(r.sold_to_uid);
     r.has_file = !!r.has_file;
     r.prints_owed = (owed.get(nameKey(r.name)) || { prints: 0 }).prints;
   }
-  return { queued, to_give: toGive, given };
+  return { queued, to_give: toGive, for_sale: forSale, given, sale_days: days };
 }
 
-/** One Ninja's prints (for the profile): queued ones keep their place in the whole queue. */
+/**
+ * One Ninja's prints (for the profile): queued ones keep their place in the whole queue.
+ * given = handed out to them; bought = someone else's print they bought; sold = theirs, bought by someone else.
+ */
 export function printsForNinja(ninja) {
   const mine = (r) => r.ninja_uid === ninja.uid || (!r.ninja_uid && nameKey(r.name) === nameKey(ninja.name));
-  const { queued, to_give: toGive, given } = listPrints();
-  return { queued: queued.filter(mine), to_give: toGive.filter(mine), given: given.filter(mine) };
+  const theirs = (r) => r.sold_to && (r.sold_to_uid ? r.sold_to_uid === ninja.uid : nameKey(r.sold_to) === nameKey(ninja.name));
+  const { queued, to_give: toGive, for_sale: forSale, given } = listPrints();
+  return {
+    queued: queued.filter(mine), to_give: toGive.filter(mine), for_sale: forSale.filter(mine),
+    given: given.filter((r) => !r.sold_to && mine(r)), bought: given.filter(theirs), sold: given.filter((r) => r.sold_to && mine(r)),
+  };
 }
 
 /** Checks and tidies what was typed. Returns the columns to save (file only when one was sent). */
@@ -95,7 +121,7 @@ const getPrint = (id) => {
   return row;
 };
 
-// {queued: [in printing order], to_give: [printed, oldest first], given: [newest first]}
+// {queued: [in printing order], to_give: [printed, oldest first], for_sale, given: [newest first], sale_days}
 route("GET", "/api/prints", () => listPrints());
 
 // Names to pick from when adding a print: every Ninja, with the 3D prints they are owed and have queued.
@@ -167,7 +193,8 @@ route("POST", "/api/prints/:id/printed", ({ params, body }) => {
 
 // Back into the queue (marked printed by mistake). Anything recorded under Rewards given stays there.
 route("POST", "/api/prints/:id/unprinted", ({ params }) => {
-  getPrint(params.id);
+  const print = getPrint(params.id);
+  if (print.sale_price) throw new ApiError("That print is up for sale (or sold). Take it off sale first.");
   conn.run("UPDATE print_queue SET printed_date = NULL, given_date = NULL WHERE id = ?", [params.id]);
   return { ok: true };
 });
@@ -177,6 +204,7 @@ route("POST", "/api/prints/:id/given", ({ params, body }) => {
   const print = getPrint(params.id);
   if (!print.printed_date) throw new ApiError("That print hasn't been marked printed yet.");
   if (print.given_date) throw new ApiError(`That print was already handed out on ${print.given_date}.`);
+  if (print.sale_price) throw new ApiError("That print is up for sale. Take it off sale first, or press Sell.");
   const given = cleanDate(body.given_date || todayISO());
   if (!given) throw new ApiError("The handed out date isn't a real date.");
   let recorded = false;
@@ -195,11 +223,56 @@ route("POST", "/api/prints/:id/given", ({ params, body }) => {
   return { ok: true, recorded_given: recorded };
 });
 
-// Back to "to hand out" (marked handed out by mistake). Anything recorded under Rewards given stays there.
+// Back to "to hand out" (marked handed out by mistake), or back up for sale if it was sold.
+// Anything recorded under Rewards given stays there.
 route("POST", "/api/prints/:id/ungiven", ({ params }) => {
   getPrint(params.id);
-  conn.run("UPDATE print_queue SET given_date = NULL WHERE id = ?", [params.id]);
+  conn.run("UPDATE print_queue SET given_date = NULL, sold_to = NULL, sold_to_uid = NULL WHERE id = ?", [params.id]);
   return { ok: true };
+});
+
+// ---- For sale. The price is admin only (the shared database checks too: guard_print_sale).
+
+// Body: {price}. Puts a print that waited long enough up for sale, or changes the price of one that is.
+route("POST", "/api/prints/:id/sale", ({ params, body }) => {
+  requireAdmin("put 3D prints up for sale or change their price");
+  const print = getPrint(params.id);
+  if (!print.printed_date) throw new ApiError("That print hasn't been marked printed yet.");
+  if (print.given_date) throw new ApiError(`That print was already ${print.sold_to ? "sold" : "handed out"} on ${print.given_date}.`);
+  const price = wholeNumber(body.price, 1, MAX_SALE_PRICE);
+  if (price === null) throw new ApiError(`The price must be a whole number of Ninja Bucks, from 1 to ${MAX_SALE_PRICE}.`);
+  const days = saleDays(), waited = daysBetween(print.printed_date, todayISO());
+  if (!print.sale_price && waited < days) {
+    throw new ApiError(`That print has waited ${waited} of the ${days} days before it can be sold. Admins can change the number of days in Settings.`);
+  }
+  conn.run("UPDATE print_queue SET sale_price = ?, sale_date = ? WHERE id = ?", [price, print.sale_date || todayISO(), params.id]);
+  return { ok: true, price };
+});
+
+// Off sale: back under "to hand out" for the Ninja it was printed for.
+route("POST", "/api/prints/:id/unsale", ({ params }) => {
+  requireAdmin("take 3D prints off sale");
+  const print = getPrint(params.id);
+  if (print.given_date) throw new ApiError("That print is not up for sale any more.");
+  conn.run("UPDATE print_queue SET sale_price = NULL, sale_date = NULL WHERE id = ?", [params.id]);
+  return { ok: true };
+});
+
+// Sold to another Ninja. Body: {name, sold_date (default today)}. Rewards owed is not changed for anyone.
+route("POST", "/api/prints/:id/sold", ({ params, body }) => {
+  const print = getPrint(params.id);
+  if (!isForSale(print)) throw new ApiError(print.sold_to ? `That print was already sold to ${print.sold_to}.` : "That print is not up for sale any more.");
+  const typed = pyStr(body.name).trim().replace(/\s+/g, " ");
+  if (!typed) throw new ApiError("Pick the Ninja who is buying it.");
+  const buyer = ninjasNamed(conn, typed)[0];
+  if (nameKey(typed) === nameKey(print.name)) {
+    throw new ApiError(`It was printed for ${print.name}, so they don't have to buy it. Ask an admin to take it off sale, then press Given.`);
+  }
+  const sold = cleanDate(body.sold_date || todayISO());
+  if (!sold) throw new ApiError("The sold date isn't a real date.");
+  conn.run("UPDATE print_queue SET given_date = ?, sold_to = ?, sold_to_uid = ? WHERE id = ?",
+    [sold, buyer ? buyer.name : typed, buyer ? buyer.uid : null, params.id]);
+  return { ok: true, price: print.sale_price };
 });
 
 route("DELETE", "/api/prints/:id", ({ params }) => {

@@ -127,7 +127,8 @@ CREATE TABLE IF NOT EXISTS jr_skills (
 -- The 3D print queue: one row per print promised to a Ninja (see js/api/prints.js). The model is
 -- a link and/or a small file kept right here (file_data = base64), shared like every other sheet.
 -- printed_date is blank while it waits; the queue is oldest promised_date first. A printed one
--- waits to be handed out until given_date is set.
+-- waits to be handed out until given_date is set. One nobody collected can be put up for sale by an
+-- admin: sale_price (Ninja Bucks) and sale_date are set; once bought, sold_to says who has it.
 CREATE TABLE IF NOT EXISTS print_queue (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -141,6 +142,10 @@ CREATE TABLE IF NOT EXISTS print_queue (
     promised_date TEXT NOT NULL,
     printed_date TEXT,
     given_date TEXT,
+    sale_price INTEGER,
+    sale_date TEXT,
+    sold_to TEXT,
+    sold_to_uid TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -218,6 +223,13 @@ export const MIGRATIONS = [
   (conn) => {
     const cols = conn.all("PRAGMA table_info(print_queue)").map((c) => c.name);
     if (!cols.includes("given_date")) conn.run("ALTER TABLE print_queue ADD COLUMN given_date TEXT");
+  },
+  // 3D prints nobody collected can be sold to another Ninja.
+  (conn) => {
+    const cols = conn.all("PRAGMA table_info(print_queue)").map((c) => c.name);
+    for (const [name, type] of [["sale_price", "INTEGER"], ["sale_date", "TEXT"], ["sold_to", "TEXT"], ["sold_to_uid", "TEXT"]]) {
+      if (!cols.includes(name)) conn.run(`ALTER TABLE print_queue ADD COLUMN ${name} ${type}`);
+    }
   },
 ];
 

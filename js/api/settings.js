@@ -2,6 +2,7 @@ import { conn } from "../core/db.js";
 import { route } from "./router.js";
 import { ApiError } from "../lib/util.js";
 import { requireAdmin } from "../core/role.js";
+import { SALE_DAYS_SETTING, wholeNumber } from "../lib/print_queue.js";
 import { cleanTemplates, missedTextFrom, templatesFrom, TEMPLATES_SETTING } from "../lib/parent_email.js";
 
 route("GET", "/api/settings", () => {
@@ -14,6 +15,9 @@ route("PUT", "/api/settings/:key", ({ params, body }) => {
   requireAdmin("change the Settings lists");
   if (!Array.isArray(body.values)) throw new ApiError("values must be a list of strings");
   const values = body.values.map((v) => String(v).trim()).filter(Boolean);
+  if (params.key === SALE_DAYS_SETTING && (values.length !== 1 || wholeNumber(values[0], 1, 365) === null)) {
+    throw new ApiError("Days before a printed 3D print can be sold must be a whole number from 1 to 365.");
+  }
   conn.run(
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     [params.key, JSON.stringify(values)]

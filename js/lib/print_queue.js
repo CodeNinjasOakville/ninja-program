@@ -23,6 +23,29 @@ export function givenOrder(a, b) {
   return String(b.given_date || "").localeCompare(String(a.given_date || "")) || b.id - a.id;
 }
 
+/** For sale order: up for sale longest first. */
+export function saleOrder(a, b) {
+  return String(a.sale_date || "").localeCompare(String(b.sale_date || "")) || a.id - b.id;
+}
+
+// A printed print nobody collected for this many days can be put up for sale (Settings, admins only).
+export const SALE_DAYS_SETTING = "print_sale_days";
+export const DEFAULT_SALE_DAYS = 30;
+export const MAX_SALE_PRICE = 1000;
+
+/** A whole number from min to max, typed or saved -> that number; anything else -> null. */
+export function wholeNumber(value, min, max) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n >= min && n <= max ? n : null;
+}
+
+/** The saved setting (a one-item list like ["30"]) -> days; the usual 30 when it is missing or odd. */
+export function saleDaysFrom(saved) {
+  return wholeNumber(Array.isArray(saved) ? saved[0] : saved, 1, 365) ?? DEFAULT_SALE_DAYS;
+}
+
 /** "2026-11-14" -> same; anything that isn't a real calendar date -> null. */
 export function cleanDate(value) {
   const text = String(value || "").trim();

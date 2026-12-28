@@ -972,6 +972,9 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .print-model { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .print-model a { color: var(--accent); overflow-wrap: anywhere; }
 .print-model .link-btn { text-align: left; overflow-wrap: anywhere; }
+.print-price { width: fit-content; margin-top: 3px; font-weight: 700; color: #1d7a45; background: #dff5e8; border-radius: 10px; padding: 1px 8px; font-size: 12px; }
+.print-stale { width: fit-content; margin-top: 3px; font-size: 11px; font-weight: 600; color: #8a5a00; background: #fff3d6; border-radius: 10px; padding: 1px 8px; }
+#saleDaysSetting { width: 110px; }
 .print-actions { white-space: nowrap; }
 .print-actions .btn-primary, .print-actions .btn-secondary { padding: 5px 10px; }
 .print-current-file { font-size: 12.5px; margin-bottom: 6px; }

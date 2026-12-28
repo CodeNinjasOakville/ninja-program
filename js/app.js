@@ -519,8 +519,11 @@ async function openNinjaProfile({ uid, name }) {
       give,
     ]));
   });
-  ninja.prints.given.slice(0, 3).forEach((p) => prints.push(el("div", { class: "profile-line muted",
-    text: `Handed out ${p.given_date}  ${printTitle(p)}` })));
+  const printLine = (text) => prints.push(el("div", { class: "profile-line muted", text }));
+  ninja.prints.for_sale.forEach((p) => printLine(`Not collected, for sale (${bucks(p.sale_price)})  ${printTitle(p)}`));
+  ninja.prints.given.slice(0, 3).forEach((p) => printLine(`Handed out ${p.given_date}  ${printTitle(p)}`));
+  ninja.prints.bought.slice(0, 3).forEach((p) => printLine(`Bought ${p.given_date} for ${bucks(p.sale_price)}  ${printTitle(p)}`));
+  ninja.prints.sold.slice(0, 3).forEach((p) => printLine(`Not collected, sold to another Ninja ${p.given_date}  ${printTitle(p)}`));
   body.appendChild(profileCard("3D prints", prints, "No 3D prints queued. Use \"Add a 3D print\" when they pick one."));
 
   if (ninja.notes.length || ninja.classes.some((c) => c.is_jr)) {
@@ -4439,7 +4442,9 @@ document.getElementById("historySearch").addEventListener("input", () => loadHis
 // 3D PRINT QUEUE (Belts & Rewards -> 3D print queue; rules in js/api/prints.js)
 // ================================================================
 
-let printsView = "queued";   // "queued" | "to_give" | "given"
+let printsView = "queued";   // "queued" | "to_give" | "for_sale" | "given"
+let saleFor = null;          // the print in the "put up for sale" window
+let sellFor = null;          // the print in the "sell" window
 let editingPrint = null;     // the print in the add/edit window (null = adding)
 let printedFor = null;       // the print in the "mark as printed" window
 const PRINT_FILE_LIMIT = 2 * 1024 * 1024; // same as MAX_FILE_BYTES in js/lib/print_queue.js
@@ -4450,6 +4455,7 @@ const todayInput = () => {
 };
 const printSizeText = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} bytes`;
 const printTitle = (p) => p.description || p.file_name || "3D print";
+const bucks = (n) => `${n} Ninja Buck${Number(n) === 1 ? "" : "s"}`;
 
 // Saves a print's file to the computer.
 async function downloadPrintFile(print, bannerId) {
@@ -4495,26 +4501,30 @@ async function loadPrints() {
     showBanner("printsBanner", error.message, "error");
     return;
   }
-  const queued = printsView === "queued", toGive = printsView === "to_give";
-  const tabs = { printsQueuedBtn: ["queued", "Queue"], printsToGiveBtn: ["to_give", "To hand out"], printsGivenBtn: ["given", "Handed out"] };
+  const queued = printsView === "queued", toGive = printsView === "to_give", forSale = printsView === "for_sale";
+  const tabs = { printsQueuedBtn: ["queued", "Queue"], printsToGiveBtn: ["to_give", "To hand out"], printsSaleBtn: ["for_sale", "For sale"], printsGivenBtn: ["given", "Handed out"] };
   for (const [id, [view, label]] of Object.entries(tabs)) {
     const btn = document.getElementById(id);
     btn.classList.toggle("active", printsView === view);
     btn.textContent = `${label} (${data[view].length})`;
   }
-  document.getElementById("printsDateHead").textContent = queued ? "Promised" : toGive ? "Printed" : "Handed out";
+  document.getElementById("printsDateHead").textContent = queued ? "Promised" : toGive || forSale ? "Printed" : "Handed out";
+  document.getElementById("printsNameHead").textContent = forSale ? "Printed for" : "Ninja";
 
   const all = data[printsView];
   const search = document.getElementById("printsSearch").value;
-  const rows = all.filter((p) => matchesSearch([p.name, p.description, p.file_name, p.model_link, p.promised_date, p.printed_date, p.given_date], search));
+  const rows = all.filter((p) => matchesSearch([p.name, p.description, p.file_name, p.model_link, p.promised_date, p.printed_date, p.given_date, p.sold_to], search));
+  const stale = data.to_give.filter((p) => p.can_sell).length;
   document.getElementById("printsCountLabel").textContent = queued && data.queued.length
-    ? `Up next: ${data.queued[0].name} (${printTitle(data.queued[0])})` : "";
+    ? `Up next: ${data.queued[0].name} (${printTitle(data.queued[0])})`
+    : toGive && stale ? `${stale} waited ${data.sale_days} days or more: ${isAdminNow() ? "you can put" : "an admin can put"} ${stale === 1 ? "it" : "them"} up for sale` : "";
 
   const empty = document.getElementById("printsEmpty");
   empty.style.display = rows.length ? "none" : "block";
   empty.textContent = all.length ? "No prints match this search."
     : queued ? "No prints waiting. Press \"+ Add a print\" when a Ninja picks one."
-    : toGive ? "Nothing printed is waiting to be handed out." : "Nothing has been handed out yet.";
+    : toGive ? "Nothing printed is waiting to be handed out."
+    : forSale ? `Nothing is for sale. An admin can put a print up for sale once it has waited ${data.sale_days} days under To hand out.` : "Nothing has been handed out yet.";
 
   const tbody = document.querySelector("#printsTable tbody");
   tbody.innerHTML = "";
@@ -4524,10 +4534,14 @@ async function loadPrints() {
     const who = el("td", {}, [ninjaLink(p.name, p.ninja_uid)]);
     if (queued && p.position === 1) who.appendChild(el("div", { class: "print-next-badge", text: "Up next" }));
     tr.appendChild(who);
-    tr.appendChild(el("td", { class: "print-desc", text: p.description || "" }));
+    if (p.sold_to) who.append(el("div", { class: "muted", text: "sold to" }), ninjaLink(p.sold_to, p.sold_to_uid));
+    const what = el("td", { class: "print-desc", text: p.description || "" });
+    if (p.sale_price) what.appendChild(el("div", { class: "print-price", text: bucks(p.sale_price) }));
+    if (p.can_sell) what.appendChild(el("div", { class: "print-stale", text: `Waited ${data.sale_days}+ days` }));
+    tr.appendChild(what);
     tr.appendChild(el("td", {}, [printModelCell(p, "printsBanner")]));
-    const when = el("td", { text: queued ? p.promised_date : toGive ? p.printed_date : p.given_date });
-    if (!queued && !toGive) when.appendChild(el("div", { class: "muted", text: `printed ${p.printed_date}` }));
+    const when = el("td", { text: queued ? p.promised_date : toGive || forSale ? p.printed_date : p.given_date });
+    if (printsView === "given") when.appendChild(el("div", { class: "muted", text: `printed ${p.printed_date}` }));
     if (p.waiting_days) when.appendChild(el("div", { class: "muted", text: `waiting ${p.waiting_days} day${p.waiting_days === 1 ? "" : "s"}` }));
     if (!queued) when.appendChild(el("div", { class: "muted", text: `promised ${p.promised_date}` }));
     tr.appendChild(when);
@@ -4546,12 +4560,36 @@ async function loadPrints() {
         showBanner("printsBanner", `${printTitle(p)} for ${p.name} is back in the queue.`, "success");
         loadPrints();
       });
-      actions.append(give, back);
+      actions.appendChild(give);
+      if (p.can_sell) {
+        const sale = el("button", { class: "btn-secondary admin-only", type: "button", title: "Nobody collected it: let another Ninja buy it with Ninja Bucks", text: "Put up for sale" });
+        sale.addEventListener("click", () => openSaleModal(p));
+        actions.appendChild(sale);
+      }
+      actions.appendChild(back);
+    } else if (forSale) {
+      const sell = el("button", { class: "btn-primary", type: "button", title: "A Ninja is buying it", text: "Sell" });
+      sell.addEventListener("click", () => openSellModal(p));
+      const price = el("button", { class: "btn-secondary admin-only", type: "button", text: "Change price" });
+      price.addEventListener("click", () => openSaleModal(p));
+      const off = el("button", { class: "btn-secondary admin-only", type: "button", title: `Back under To hand out for ${p.name}`, text: "↩ Take off sale" });
+      off.addEventListener("click", async () => {
+        try {
+          await api(`/api/prints/${p.id}/unsale`, { method: "POST" });
+          showBanner("printsBanner", `${printTitle(p)} is off sale and back under To hand out for ${p.name}.`, "success");
+        } catch (error) {
+          showBanner("printsBanner", error.message, "error");
+        }
+        loadPrints();
+      });
+      actions.append(sell, price, off);
     } else {
-      const back = el("button", { class: "btn-secondary", type: "button", title: "Not handed out after all: put it back under To hand out", text: "↩ Not given yet" });
+      const back = el("button", { class: "btn-secondary", type: "button", title: p.sold_to ? "Not sold after all: put it back up for sale" : "Not handed out after all: put it back under To hand out",
+        text: p.sold_to ? "↩ Undo sale" : "↩ Not given yet" });
       back.addEventListener("click", async () => {
         await api(`/api/prints/${p.id}/ungiven`, { method: "POST" });
-        showBanner("printsBanner", `${printTitle(p)} for ${p.name} is back under To hand out. ` +
+        showBanner("printsBanner", p.sold_to ? `${printTitle(p)} is back up for sale. Give ${p.sold_to} their ${bucks(p.sale_price)} back.`
+          : `${printTitle(p)} for ${p.name} is back under To hand out. ` +
           "Anything already recorded under Rewards given stays there (undo it there if needed).", "success");
         loadPrints();
       });
@@ -4578,6 +4616,7 @@ function setPrintsView(view) {
 }
 document.getElementById("printsQueuedBtn").addEventListener("click", () => setPrintsView("queued"));
 document.getElementById("printsToGiveBtn").addEventListener("click", () => setPrintsView("to_give"));
+document.getElementById("printsSaleBtn").addEventListener("click", () => setPrintsView("for_sale"));
 document.getElementById("printsGivenBtn").addEventListener("click", () => setPrintsView("given"));
 
 // Handed out: asks first, and says whether it also counts as a 3D print given on Rewards owed.
@@ -4612,6 +4651,17 @@ function updatePrintNinjaHint() {
 }
 document.getElementById("pf_name").addEventListener("input", updatePrintNinjaHint);
 
+// The names to pick from (adding a print, or who is buying one).
+async function fillPrintNinjas() {
+  try {
+    printNinjas = await api("/api/prints/ninjas");
+    const list = document.getElementById("printNinjaOptions");
+    list.innerHTML = "";
+    printNinjas.forEach((n) => list.appendChild(el("option", { value: n.name,
+      label: n.prints_owed ? `${n.prints_owed} print${n.prints_owed === 1 ? "" : "s"} owed` : "" })));
+  } catch (_) { /* the names are only suggestions */ }
+}
+
 async function openPrintModal(print, ninjaName) {
   editingPrint = print;
   hideBanner("printFormError");
@@ -4638,14 +4688,8 @@ async function openPrintModal(print, ninjaName) {
   }
 
   document.getElementById("printModalOverlay").classList.add("open");
-  try {
-    printNinjas = await api("/api/prints/ninjas");
-    const list = document.getElementById("printNinjaOptions");
-    list.innerHTML = "";
-    printNinjas.forEach((n) => list.appendChild(el("option", { value: n.name,
-      label: n.prints_owed ? `${n.prints_owed} print${n.prints_owed === 1 ? "" : "s"} owed` : "" })));
-    updatePrintNinjaHint();
-  } catch (_) { /* the names are only suggestions */ }
+  await fillPrintNinjas();
+  updatePrintNinjaHint();
   document.getElementById(print || ninjaName ? "pf_description" : "pf_name").focus();
 }
 
@@ -4724,6 +4768,68 @@ document.getElementById("printedSubmit").addEventListener("click", async () => {
     if (profileNinja && document.getElementById("ninjaProfileOverlay").classList.contains("open")) openNinjaProfile({ uid: profileNinja.uid });
   } catch (error) {
     showBanner("printedError", error.message, "error");
+    btn.disabled = false;
+  }
+});
+
+// ---- For sale: an admin sets the price of a print nobody collected; anyone can sell it to another Ninja.
+
+function openSaleModal(print) {
+  saleFor = print;
+  hideBanner("saleError");
+  const changing = !!print.sale_price;
+  document.getElementById("saleModalTitle").textContent = changing ? "Change price" : "Put up for sale";
+  document.getElementById("saleSubmit").textContent = changing ? "Save price" : "Put up for sale";
+  document.getElementById("saleIntro").textContent = `${printTitle(print)}, printed for ${print.name} on ${print.printed_date} ` +
+    `(waiting ${print.waiting_days} days).` + (changing ? "" : ` Any other Ninja can then buy it. ${print.name} keeps any 3D print they are owed.`);
+  document.getElementById("sale_price").value = print.sale_price || "";
+  document.getElementById("saleSubmit").disabled = false;
+  document.getElementById("saleModalOverlay").classList.add("open");
+  document.getElementById("sale_price").focus();
+}
+
+document.getElementById("saleCancel").addEventListener("click", () => document.getElementById("saleModalOverlay").classList.remove("open"));
+
+document.getElementById("saleSubmit").addEventListener("click", async () => {
+  const btn = document.getElementById("saleSubmit");
+  btn.disabled = true;
+  try {
+    const { price } = await api(`/api/prints/${saleFor.id}/sale`, { method: "POST", body: JSON.stringify({ price: document.getElementById("sale_price").value }) });
+    document.getElementById("saleModalOverlay").classList.remove("open");
+    showBanner("printsBanner", `${printTitle(saleFor)} is for sale for ${bucks(price)}.`, "success");
+    loadPrints();
+  } catch (error) {
+    showBanner("saleError", error.message, "error");
+    btn.disabled = false;
+  }
+});
+
+function openSellModal(print) {
+  sellFor = print;
+  hideBanner("sellError");
+  document.getElementById("sellIntro").textContent = `${printTitle(print)}, ${bucks(print.sale_price)}.`;
+  document.getElementById("sellHint").textContent = `Collect ${bucks(print.sale_price)} from the buyer. Nobody's Rewards owed changes.`;
+  document.getElementById("sell_name").value = "";
+  document.getElementById("sell_date").value = todayInput();
+  document.getElementById("sellSubmit").disabled = false;
+  document.getElementById("sellModalOverlay").classList.add("open");
+  document.getElementById("sell_name").focus();
+  fillPrintNinjas();
+}
+
+document.getElementById("sellCancel").addEventListener("click", () => document.getElementById("sellModalOverlay").classList.remove("open"));
+
+document.getElementById("sellSubmit").addEventListener("click", async () => {
+  const btn = document.getElementById("sellSubmit");
+  const name = document.getElementById("sell_name").value.trim();
+  btn.disabled = true;
+  try {
+    const { price } = await api(`/api/prints/${sellFor.id}/sold`, { method: "POST", body: JSON.stringify({ name, sold_date: document.getElementById("sell_date").value }) });
+    document.getElementById("sellModalOverlay").classList.remove("open");
+    showBanner("printsBanner", `Sold: ${printTitle(sellFor)} to ${name} for ${bucks(price)}. It's now under Handed out.`, "success");
+    loadPrints();
+  } catch (error) {
+    showBanner("sellError", error.message, "error");
     btn.disabled = false;
   }
 });
@@ -4861,12 +4967,17 @@ function renderSettingsForm() {
     wrap.appendChild(textarea);
     container.appendChild(wrap);
   });
+  document.getElementById("saleDaysSetting").value = (settings.print_sale_days || [])[0] || "30"; // DEFAULT_SALE_DAYS in js/lib/print_queue.js
 }
 
 document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
   hideBanner("settingsBanner");
 
   try {
+    // First, because it is the one that can be refused (not a number): then nothing is half saved.
+    const saleDays = [document.getElementById("saleDaysSetting").value.trim()];
+    await api("/api/settings/print_sale_days", { method: "PUT", body: JSON.stringify({ values: saleDays }) });
+    settings.print_sale_days = saleDays;
     for (const key of Object.keys(SETTINGS_LABELS)) {
       const values = document.getElementById("settings_" + key).value
         .split("\n")

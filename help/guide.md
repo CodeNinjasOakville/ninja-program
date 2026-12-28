@@ -38,6 +38,7 @@ Only admins can:
 - see **New inquiries**, **Messages** and **Past & other leads**, and add, edit, import or delete leads;
 - import belts from a file or paste many belt-ups at once;
 - add, change or remove **Drive folders**;
+- put 3D prints nobody collected up for sale and set their price;
 - change the lists and message templates on the **Settings** page;
 - download or replace the whole database, see the activity log and manage the team (the **Admin** page).
 
@@ -284,7 +285,7 @@ Click any Ninja's name to open their page. It shows:
 - **Belt history** — every belt-up, newest first.
 - **Rewards owed** — Ninja Bucks, 3D prints, certificates (and how many are printed) and new belts still to hand out.
 - **Rewards given** — the latest rewards handed out.
-- **3D prints** — their prints in the queue (with their place in line), printed ones to hand out, and recent ones handed out.
+- **3D prints** — their prints in the queue (with their place in line), printed ones to hand out, recent ones handed out, and any that were bought or went up for sale.
 - **JR skills** and **JR notes** — for JR Ninjas.
 
 A Ninja with no classes is shown as "not enrolled in any class right now"; their history is kept.
@@ -365,11 +366,12 @@ Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number
 
 ### 3D print queue
 
-**Belts & Rewards → 3D print queue** keeps the prints promised to Ninjas, first come, first printed (oldest promised date at the top). The one at the top is marked **Up next**. Three lists:
+**Belts & Rewards → 3D print queue** keeps the prints promised to Ninjas, first come, first printed (oldest promised date at the top). The one at the top is marked **Up next**. Four lists:
 
 - **Queue** — waiting to be printed.
 - **To hand out** — printed, waiting to be given to the Ninja.
-- **Handed out** — done.
+- **For sale** — printed but never collected, so any other Ninja can buy it. See **Selling 3D prints nobody collected**.
+- **Handed out** — done, including the ones that were sold (with who bought it and the price).
 
 ### Adding a 3D print
 
@@ -385,6 +387,18 @@ Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number
 - **✓ Given** — once the Ninja has it. If they are owed a print, a "3D Print" is recorded under Rewards given; the confirm window tells you.
 - Mistake? **↩ Back to queue** (on To hand out) or **↩ Not given yet** (on Handed out) undoes it.
 - ✎ edits a print; ⬇ downloads its model file; ✖ deletes it.
+
+### Selling 3D prints nobody collected
+
+When a print has waited under **To hand out** for 30 days since it was printed, it gets a "Waited 30+ days" label and can be offered to other Ninjas for Ninja Bucks. Admins can change the number of days in **Settings → Days before a printed 3D print can be sold**.
+
+1. An admin presses **Put up for sale** on the print, types the **Price in Ninja Bucks** and confirms. It moves to the **For sale** list.
+2. When a Ninja wants it, anyone on the team presses **Sell**, picks who is buying it, collects their coins and presses **Mark sold**. It moves to **Handed out**.
+
+- Only admins can put a print up for sale, use **Change price**, or press **↩ Take off sale** (it goes back under To hand out for the Ninja it was printed for).
+- Did the Ninja it was printed for come back before it sold? Take it off sale, then press **✓ Given** as usual.
+- Selling does not change anyone's Rewards owed: the first Ninja is still owed their 3D print, and the coins are collected by hand. If the buyer pays with Ninja Bucks they are still owed, record those with **Give Rewards** too.
+- Sold by mistake? Press **↩ Undo sale** on the Handed out list. It goes back up for sale.
 
 ## Leads page
 
@@ -494,6 +508,8 @@ Admins only (a regular account's Settings page has just **Your account**).
 - **GBS Types**, **Coding Experience Options**, **Post GBS Follow-up Options**, **GBS Completed Options** — the Leads form.
 - **Belt Colors (lowest to highest)** — order matters: it is how rewards are counted. Only belts on this list are recognised in imports.
 - **JR skills checklist** — one skill per line: `Area: Skill | words to look for in notes`. A word ending in `*` also matches longer words; a word starting with `-` means "not when that word is there".
+
+- **Days before a printed 3D print can be sold** — one number (30 to start with), counted from the day it was printed. See **Selling 3D prints nobody collected**.
 
 Press **Save Settings**. Changes apply to the whole team.
 
