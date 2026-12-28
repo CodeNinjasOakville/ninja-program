@@ -281,6 +281,11 @@ const onServer = () => server("print_queue").find((r) => r.description === "Sale
 const bSale = () => local(B3, "SELECT * FROM print_queue WHERE description = 'Sale dragon'")[0];
 const noPrice = await tryApi(B3, "POST", `/api/prints/${bSale().id}/sale`, { price: 1 });
 check("a regular account can't put a print up for sale", noPrice.error && /Only an admin/.test(noPrice.error.message), noPrice);
+const noAdd = await tryApi(B3, "POST", "/api/prints/for-sale", { description: "Mine", price: 1 });
+check("a regular account can't add one for sale", noAdd.error && /Only an admin/.test(noAdd.error.message), noAdd);
+await api(A, "POST", "/api/prints/for-sale", { description: "Made to sell", price: 4 });
+await sync(A); await sync(B3);
+check("one added for sale reaches the regular account with its price", local(B3, "SELECT sale_price FROM print_queue WHERE description = 'Made to sell'")[0]?.sale_price === 4);
 const noDays = await tryApi(B3, "PUT", "/api/settings/print_sale_days", { values: ["1"] });
 check("a regular account can't change the number of days", noDays.error && /Only an admin/.test(noDays.error.message), noDays);
 await api(A, "POST", `/api/prints/${local(A, "SELECT id FROM print_queue WHERE description = 'Sale dragon'")[0].id}/sale`, { price: 9 });

@@ -196,5 +196,27 @@ await call("POST", `/api/prints/${old}/ungiven`);
 list = await call("GET", "/api/prints");
 check("undoing a sale puts it back up for sale at the same price", list.for_sale.length === 1 && list.for_sale[0].sale_price === 7 && !list.for_sale[0].sold_to, list.for_sale);
 
+// ---- Added straight to "for sale": no Ninja, no queue, no waiting time
+const owedBefore = (await call("GET", "/api/prints/ninjas")).map((n) => [n.name, n.prints_owed]);
+check("one added for sale needs a price and something to sell",
+  /whole number/.test(await fails(call("POST", "/api/prints/for-sale", { description: "Star" }))) &&
+  /Say what to print/.test(await fails(call("POST", "/api/prints/for-sale", { price: 5 }))));
+const star = await call("POST", "/api/prints/for-sale", { description: "Star", price: "12" });
+const findStar = async (view) => (await call("GET", "/api/prints"))[view].find((p) => p.id === star.id);
+let starRow = await findStar("for_sale");
+check("it is for sale right away, for nobody in particular", starRow && starRow.name === "" && !starRow.ninja_uid && starRow.sale_price === 12 && starRow.printed_date === todayISO(), starRow);
+await call("POST", `/api/prints/${star.id}/sale`, { price: 5 });
+await call("POST", `/api/prints/${star.id}/sale`, { price: 3 });
+check("its price can be lowered again and again", (await findStar("for_sale")).sale_price === 3);
+await call("PUT", `/api/prints/${star.id}`, { name: "", description: "Gold star" });
+starRow = await findStar("for_sale");
+check("it can be edited without a Ninja, keeping its price", starRow.description === "Gold star" && starRow.sale_price === 3 && starRow.name === "", starRow);
+check("it can't go back to a Ninja it doesn't have", /Delete it instead/.test(await fails(call("POST", `/api/prints/${star.id}/unsale`))));
+await call("POST", `/api/prints/${star.id}/sold`, { name: "Mia Lee-Wong" });
+check("it is sold like any other", (await findStar("given")).sold_to === "Mia Lee-Wong" && (await profile("Mia Lee-Wong")).bought.some((p) => p.id === star.id));
+check("no Ninja is made up for it and nobody's rewards change", !conn.get("SELECT uid FROM ninjas WHERE trim(name) = ''") &&
+  same((await call("GET", "/api/prints/ninjas")).map((n) => [n.name, n.prints_owed]), owedBefore));
+check("a print for the queue still needs a Ninja", /Pick the Ninja/.test(await fails(call("POST", "/api/prints", { description: "x" }))));
+
 closeDatabase();
 finish("print queue");

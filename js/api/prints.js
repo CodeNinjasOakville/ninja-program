@@ -8,6 +8,7 @@
 // can be put up for sale by an admin for a price in Ninja Bucks (sale_price). Any staff member can then
 // sell it to another Ninja (sold_to, given_date). Selling never changes Rewards owed for anyone: the Ninja
 // it was printed for is still owed their print, and the buyer's coins are taken by hand.
+// An admin can also add a print straight to "for sale": it was printed for nobody, so its name is "".
 //
 // The queue does NOT change "3D prints owed" on Rewards owed by itself. Marking a print as handed
 // out only records it as given when record_given is sent (staff confirm it), which adds a normal
@@ -85,9 +86,9 @@ export function printsForNinja(ninja) {
 }
 
 /** Checks and tidies what was typed. Returns the columns to save (file only when one was sent). */
-function cleanEntry(body, existing) {
+function cleanEntry(body, existing, { needsNinja = !existing } = {}) {
   const name = pyStr(body.name).trim().replace(/\s+/g, " ") || (existing && existing.name) || "";
-  if (!name) throw new ApiError("Pick the Ninja the print is for.");
+  if (!name && needsNinja) throw new ApiError("Pick the Ninja the print is for.");
   const description = pyStr(body.description).trim();
   const link = cleanLink(body.model_link);
   if (link === null) throw new ApiError("That model link doesn't look like a web address (it should start with https://).");
@@ -113,6 +114,12 @@ function cleanEntry(body, existing) {
   const hasFile = entry.file_data !== undefined ? !!entry.file_data : !!(existing && existing.has_file);
   if (!description && !link && !hasFile) throw new ApiError("Say what to print: a short description, a link to the model or a file.");
   return entry;
+}
+
+function cleanPrice(value) {
+  const price = wholeNumber(value, 1, MAX_SALE_PRICE);
+  if (price === null) throw new ApiError(`The price must be a whole number of Ninja Bucks, from 1 to ${MAX_SALE_PRICE}.`);
+  return price;
 }
 
 const getPrint = (id) => {
@@ -150,11 +157,24 @@ route("POST", "/api/prints", ({ body }) => {
   const entry = cleanEntry(body, null);
   const ninja = ninjasNamed(conn, entry.name)[0];
   if (ninja) entry.name = ninja.name;
-  const cols = ["name", "ninja_uid", ...Object.keys(entry).filter((k) => k !== "name")];
-  const values = [entry.name, ninja ? ninja.uid : null, ...cols.slice(2).map((k) => entry[k])];
-  conn.run(`INSERT INTO print_queue (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, values);
-  const { id } = conn.get("SELECT max(id) AS id FROM print_queue");
-  return { ok: true, id };
+  return { ok: true, id: insertPrint({ ...entry, ninja_uid: ninja ? ninja.uid : null }) };
+});
+
+function insertPrint(entry) {
+  const cols = Object.keys(entry);
+  conn.run(`INSERT INTO print_queue (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, cols.map((c) => entry[c]));
+  return conn.get("SELECT max(id) AS id FROM print_queue").id;
+}
+
+// Straight to "for sale", without a Ninja or the queue.
+// Body: {description, model_link, file, printed_date (default today), price}
+route("POST", "/api/prints/for-sale", ({ body }) => {
+  requireAdmin("put 3D prints up for sale or change their price");
+  const printed = cleanDate(body.printed_date || todayISO());
+  if (!printed) throw new ApiError("The printed date isn't a real date.");
+  const price = cleanPrice(body.price);
+  const entry = cleanEntry({ ...body, name: "", promised_date: printed }, null, { needsNinja: false });
+  return { ok: true, price, id: insertPrint({ ...entry, printed_date: printed, sale_price: price, sale_date: todayISO() }) };
 });
 
 // Body: same as adding; a file is only replaced when a new one is sent, removed with remove_file.
@@ -239,8 +259,7 @@ route("POST", "/api/prints/:id/sale", ({ params, body }) => {
   const print = getPrint(params.id);
   if (!print.printed_date) throw new ApiError("That print hasn't been marked printed yet.");
   if (print.given_date) throw new ApiError(`That print was already ${print.sold_to ? "sold" : "handed out"} on ${print.given_date}.`);
-  const price = wholeNumber(body.price, 1, MAX_SALE_PRICE);
-  if (price === null) throw new ApiError(`The price must be a whole number of Ninja Bucks, from 1 to ${MAX_SALE_PRICE}.`);
+  const price = cleanPrice(body.price);
   const days = saleDays(), waited = daysBetween(print.printed_date, todayISO());
   if (!print.sale_price && waited < days) {
     throw new ApiError(`That print has waited ${waited} of the ${days} days before it can be sold. Admins can change the number of days in Settings.`);
@@ -254,6 +273,7 @@ route("POST", "/api/prints/:id/unsale", ({ params }) => {
   requireAdmin("take 3D prints off sale");
   const print = getPrint(params.id);
   if (print.given_date) throw new ApiError("That print is not up for sale any more.");
+  if (!print.name) throw new ApiError("That print wasn't made for a Ninja, so it has nowhere to go back to. Delete it instead.");
   conn.run("UPDATE print_queue SET sale_price = NULL, sale_date = NULL WHERE id = ?", [params.id]);
   return { ok: true };
 });

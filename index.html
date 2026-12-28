@@ -296,6 +296,7 @@
       <div class="panel-header">
         <input type="text" id="printsSearch" class="panel-search" placeholder="Search name, print, file&hellip;">
         <div class="spacer"></div>
+        <button class="btn-secondary admin-only" id="addSalePrintBtn">+ Add one for sale</button>
         <button class="btn-primary" id="addPrintBtn">+ Add a print</button>
       </div>
       <div class="view-toggle">
@@ -511,7 +512,7 @@
       <h2 id="printModalTitle">Add a 3D print</h2>
       <div class="banner error" id="printFormError"></div>
       <div class="form-grid">
-        <div class="field full">
+        <div class="field full" id="pf_name_field">
           <label for="pf_name">Ninja</label>
           <div class="hint" id="pf_owed_hint"></div>
           <input type="text" id="pf_name" list="printNinjaOptions" autocomplete="off" placeholder="Start typing a name&hellip;">
@@ -532,7 +533,11 @@
           <div id="pf_current_file" class="print-current-file"></div>
           <input type="file" id="pf_file">
         </div>
-        <div class="field">
+        <div class="field" id="pf_price_field" style="display:none;">
+          <label for="pf_price">Price in Ninja Bucks</label>
+          <input type="number" id="pf_price" min="1" max="1000" step="1">
+        </div>
+        <div class="field" id="pf_promised_field">
           <label for="pf_promised">Promised on</label>
           <input type="date" id="pf_promised">
         </div>

@@ -370,7 +370,7 @@ Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number
 
 - **Queue** — waiting to be printed.
 - **To hand out** — printed, waiting to be given to the Ninja.
-- **For sale** — printed but never collected, so any other Ninja can buy it. See **Selling 3D prints nobody collected**.
+- **For sale** — prints any Ninja can buy: ones nobody collected, and ones an admin added just to sell. See **Selling 3D prints nobody collected**.
 - **Handed out** — done, including the ones that were sold (with who bought it and the price).
 
 ### Adding a 3D print
@@ -395,10 +395,21 @@ When a print has waited under **To hand out** for 30 days since it was printed, 
 1. An admin presses **Put up for sale** on the print, types the **Price in Ninja Bucks** and confirms. It moves to the **For sale** list.
 2. When a Ninja wants it, anyone on the team presses **Sell**, picks who is buying it, collects their coins and presses **Mark sold**. It moves to **Handed out**.
 
+- **Nobody buying it?** An admin can lower (or raise) the price as often as needed with **Change price**. The list shows since when each print has been for sale.
 - Only admins can put a print up for sale, use **Change price**, or press **↩ Take off sale** (it goes back under To hand out for the Ninja it was printed for).
 - Did the Ninja it was printed for come back before it sold? Take it off sale, then press **✓ Given** as usual.
 - Selling does not change anyone's Rewards owed: the first Ninja is still owed their 3D print, and the coins are collected by hand. If the buyer pays with Ninja Bucks they are still owed, record those with **Give Rewards** too.
 - Sold by mistake? Press **↩ Undo sale** on the Handed out list. It goes back up for sale.
+
+### Adding a 3D print just to sell
+
+An admin can put a print up for sale without a Ninja, the queue or any waiting time.
+
+1. Press **+ Add one for sale** on the 3D print queue page.
+2. Describe **What to print** (or add a link or model file), type the **Price in Ninja Bucks** and check the **Printed on** date.
+3. Press **Put up for sale**. It shows on the **For sale** list as "Made to sell", and is sold like any other.
+
+It can't be taken off sale, because it has no Ninja to go back to. Press ✖ to delete it instead.
 
 ## Leads page
 

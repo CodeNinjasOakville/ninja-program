@@ -72,7 +72,7 @@ body {
   font-weight: 600;
 }
 
-input[type="text"], input[type="email"], input[type="url"], input[type="date"], input[type="search"], select, textarea {
+input[type="text"], input[type="email"], input[type="url"], input[type="date"], input[type="number"], input[type="search"], select, textarea {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -83,7 +83,7 @@ input[type="text"], input[type="email"], input[type="url"], input[type="date"], 
 }
 
 input[type="text"]:focus, input[type="email"]:focus, input[type="url"]:focus, input[type="date"]:focus,
-input[type="search"]:focus, select:focus, textarea:focus {
+input[type="number"]:focus, input[type="search"]:focus, select:focus, textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(59, 91, 219, 0.15);

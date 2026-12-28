@@ -4446,6 +4446,7 @@ let printsView = "queued";   // "queued" | "to_give" | "for_sale" | "given"
 let saleFor = null;          // the print in the "put up for sale" window
 let sellFor = null;          // the print in the "sell" window
 let editingPrint = null;     // the print in the add/edit window (null = adding)
+let addingForSale = false;   // adding straight to "for sale" (no Ninja, a price instead)
 let printedFor = null;       // the print in the "mark as printed" window
 const PRINT_FILE_LIMIT = 2 * 1024 * 1024; // same as MAX_FILE_BYTES in js/lib/print_queue.js
 
@@ -4455,6 +4456,7 @@ const todayInput = () => {
 };
 const printSizeText = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} bytes`;
 const printTitle = (p) => p.description || p.file_name || "3D print";
+const printFor = (p) => (p.name ? ` for ${p.name}` : ""); // added straight to "for sale": printed for nobody
 const bucks = (n) => `${n} Ninja Buck${Number(n) === 1 ? "" : "s"}`;
 
 // Saves a print's file to the computer.
@@ -4524,14 +4526,14 @@ async function loadPrints() {
   empty.textContent = all.length ? "No prints match this search."
     : queued ? "No prints waiting. Press \"+ Add a print\" when a Ninja picks one."
     : toGive ? "Nothing printed is waiting to be handed out."
-    : forSale ? `Nothing is for sale. An admin can put a print up for sale once it has waited ${data.sale_days} days under To hand out.` : "Nothing has been handed out yet.";
+    : forSale ? `Nothing is for sale. An admin can add one, or put a print up for sale once it has waited ${data.sale_days} days under To hand out.` : "Nothing has been handed out yet.";
 
   const tbody = document.querySelector("#printsTable tbody");
   tbody.innerHTML = "";
   rows.forEach((p) => {
     const tr = el("tr", { class: queued && p.position === 1 ? "print-next" : "" });
     tr.appendChild(el("td", { class: "print-pos", text: queued ? String(p.position) : "" }));
-    const who = el("td", {}, [ninjaLink(p.name, p.ninja_uid)]);
+    const who = el("td", {}, [p.name ? ninjaLink(p.name, p.ninja_uid) : el("span", { class: "muted", text: "Made to sell" })]);
     if (queued && p.position === 1) who.appendChild(el("div", { class: "print-next-badge", text: "Up next" }));
     tr.appendChild(who);
     if (p.sold_to) who.append(el("div", { class: "muted", text: "sold to" }), ninjaLink(p.sold_to, p.sold_to_uid));
@@ -4542,8 +4544,9 @@ async function loadPrints() {
     tr.appendChild(el("td", {}, [printModelCell(p, "printsBanner")]));
     const when = el("td", { text: queued ? p.promised_date : toGive || forSale ? p.printed_date : p.given_date });
     if (printsView === "given") when.appendChild(el("div", { class: "muted", text: `printed ${p.printed_date}` }));
-    if (p.waiting_days) when.appendChild(el("div", { class: "muted", text: `waiting ${p.waiting_days} day${p.waiting_days === 1 ? "" : "s"}` }));
-    if (!queued) when.appendChild(el("div", { class: "muted", text: `promised ${p.promised_date}` }));
+    if (forSale) when.appendChild(el("div", { class: "muted", text: `for sale since ${p.sale_date}` }));
+    if (p.waiting_days && p.name) when.appendChild(el("div", { class: "muted", text: `waiting ${p.waiting_days} day${p.waiting_days === 1 ? "" : "s"}` }));
+    if (!queued && p.name) when.appendChild(el("div", { class: "muted", text: `promised ${p.promised_date}` }));
     tr.appendChild(when);
 
     const actions = el("td", { class: "print-actions" });
@@ -4570,7 +4573,7 @@ async function loadPrints() {
     } else if (forSale) {
       const sell = el("button", { class: "btn-primary", type: "button", title: "A Ninja is buying it", text: "Sell" });
       sell.addEventListener("click", () => openSellModal(p));
-      const price = el("button", { class: "btn-secondary admin-only", type: "button", text: "Change price" });
+      const price = el("button", { class: "btn-secondary admin-only", type: "button", title: "Lower (or raise) the price", text: "Change price" });
       price.addEventListener("click", () => openSaleModal(p));
       const off = el("button", { class: "btn-secondary admin-only", type: "button", title: `Back under To hand out for ${p.name}`, text: "↩ Take off sale" });
       off.addEventListener("click", async () => {
@@ -4582,7 +4585,8 @@ async function loadPrints() {
         }
         loadPrints();
       });
-      actions.append(sell, price, off);
+      actions.append(sell, price);
+      if (p.name) actions.appendChild(off); // one made to sell has no Ninja to go back to: delete it instead
     } else {
       const back = el("button", { class: "btn-secondary", type: "button", title: p.sold_to ? "Not sold after all: put it back up for sale" : "Not handed out after all: put it back under To hand out",
         text: p.sold_to ? "↩ Undo sale" : "↩ Not given yet" });
@@ -4599,7 +4603,7 @@ async function loadPrints() {
     edit.addEventListener("click", () => openPrintModal(p));
     const del = el("button", { class: "btn-icon", type: "button", title: "Delete", text: "✖" });
     del.addEventListener("click", async () => {
-      const ok = await confirmDialog("Delete print", `Delete "${printTitle(p)}" for ${p.name}${p.has_file ? " and its file" : ""}? This can't be undone.`);
+      const ok = await confirmDialog("Delete print", `Delete "${printTitle(p)}"${printFor(p)}${p.has_file ? " and its file" : ""}? This can't be undone.`);
       if (!ok) return;
       await api(`/api/prints/${p.id}`, { method: "DELETE" });
       loadPrints();
@@ -4639,6 +4643,7 @@ async function givePrint(print, bannerId) {
 }
 document.getElementById("printsSearch").addEventListener("input", () => loadPrints());
 document.getElementById("addPrintBtn").addEventListener("click", () => openPrintModal(null));
+document.getElementById("addSalePrintBtn").addEventListener("click", () => openPrintModal(null, "", true));
 
 // ---- Add / edit window
 
@@ -4662,19 +4667,25 @@ async function fillPrintNinjas() {
   } catch (_) { /* the names are only suggestions */ }
 }
 
-async function openPrintModal(print, ninjaName) {
+async function openPrintModal(print, ninjaName, forSale = false) {
   editingPrint = print;
+  addingForSale = forSale;
+  const noNinja = forSale || !!(print && !print.name);
+  document.getElementById("pf_name_field").style.display = noNinja ? "none" : "";
+  document.getElementById("pf_promised_field").style.display = noNinja ? "none" : "";
+  document.getElementById("pf_price_field").style.display = forSale ? "" : "none";
+  document.getElementById("pf_price").value = "";
   hideBanner("printFormError");
-  document.getElementById("printModalTitle").textContent = print ? "Edit 3D print" : "Add a 3D print";
-  document.getElementById("printModalSubmit").textContent = print ? "Save" : "Add to queue";
+  document.getElementById("printModalTitle").textContent = print ? "Edit 3D print" : forSale ? "Add a 3D print for sale" : "Add a 3D print";
+  document.getElementById("printModalSubmit").textContent = print ? "Save" : forSale ? "Put up for sale" : "Add to queue";
   document.getElementById("printModalSubmit").disabled = false;
   document.getElementById("pf_name").value = print ? print.name : ninjaName || "";
   document.getElementById("pf_description").value = print ? print.description || "" : "";
   document.getElementById("pf_link").value = print ? print.model_link || "" : "";
   document.getElementById("pf_file").value = "";
   document.getElementById("pf_promised").value = print ? print.promised_date : todayInput();
-  document.getElementById("pf_printed_field").style.display = print && print.printed_date ? "" : "none";
-  document.getElementById("pf_printed").value = print && print.printed_date ? print.printed_date : "";
+  document.getElementById("pf_printed_field").style.display = forSale || (print && print.printed_date) ? "" : "none";
+  document.getElementById("pf_printed").value = forSale ? todayInput() : print && print.printed_date ? print.printed_date : "";
   document.getElementById("pf_given_field").style.display = print && print.given_date ? "" : "none";
   document.getElementById("pf_given").value = print && print.given_date ? print.given_date : "";
 
@@ -4690,7 +4701,7 @@ async function openPrintModal(print, ninjaName) {
   document.getElementById("printModalOverlay").classList.add("open");
   await fillPrintNinjas();
   updatePrintNinjaHint();
-  document.getElementById(print || ninjaName ? "pf_description" : "pf_name").focus();
+  document.getElementById(print || ninjaName || forSale ? "pf_description" : "pf_name").focus();
 }
 
 function readFileBase64(file) {
@@ -4715,7 +4726,8 @@ document.getElementById("printModalSubmit").addEventListener("click", async () =
     model_link: document.getElementById("pf_link").value.trim(),
     promised_date: document.getElementById("pf_promised").value,
   };
-  if (editingPrint && editingPrint.printed_date) body.printed_date = document.getElementById("pf_printed").value;
+  if (addingForSale) body.price = document.getElementById("pf_price").value;
+  if (addingForSale || (editingPrint && editingPrint.printed_date)) body.printed_date = document.getElementById("pf_printed").value;
   if (editingPrint && editingPrint.given_date) body.given_date = document.getElementById("pf_given").value;
   const remove = document.getElementById("pf_remove_file");
   if (remove && remove.checked) body.remove_file = true;
@@ -4729,7 +4741,11 @@ document.getElementById("printModalSubmit").addEventListener("click", async () =
   try {
     if (file) body.file = { name: file.name, type: file.type, data: await readFileBase64(file) };
     if (editingPrint) await api(`/api/prints/${editingPrint.id}`, { method: "PUT", body: JSON.stringify(body) });
-    else await api("/api/prints", { method: "POST", body: JSON.stringify(body) });
+    else if (addingForSale) {
+      const { price } = await api("/api/prints/for-sale", { method: "POST", body: JSON.stringify(body) });
+      showBanner("printsBanner", `${body.description || (file && file.name) || "3D print"} is for sale for ${bucks(price)}.`, "success");
+      printsView = "for_sale";
+    } else await api("/api/prints", { method: "POST", body: JSON.stringify(body) });
     closePrintModal();
     if (rewardsPart === "prints") loadPrints();
     if (profileNinja && document.getElementById("ninjaProfileOverlay").classList.contains("open")) openNinjaProfile({ uid: profileNinja.uid });
@@ -4780,8 +4796,8 @@ function openSaleModal(print) {
   const changing = !!print.sale_price;
   document.getElementById("saleModalTitle").textContent = changing ? "Change price" : "Put up for sale";
   document.getElementById("saleSubmit").textContent = changing ? "Save price" : "Put up for sale";
-  document.getElementById("saleIntro").textContent = `${printTitle(print)}, printed for ${print.name} on ${print.printed_date} ` +
-    `(waiting ${print.waiting_days} days).` + (changing ? "" : ` Any other Ninja can then buy it. ${print.name} keeps any 3D print they are owed.`);
+  document.getElementById("saleIntro").textContent = `${printTitle(print)}, printed${printFor(print)} on ${print.printed_date}` +
+    (changing ? `. For sale since ${print.sale_date}, ${bucks(print.sale_price)} now. Nobody buying it? Try a lower price.` : ` (waiting ${print.waiting_days} days).`) + (changing ? "" : ` Any other Ninja can then buy it. ${print.name} keeps any 3D print they are owed.`);
   document.getElementById("sale_price").value = print.sale_price || "";
   document.getElementById("saleSubmit").disabled = false;
   document.getElementById("saleModalOverlay").classList.add("open");
