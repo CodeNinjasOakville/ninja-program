@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS ninjas (
     belt TEXT DEFAULT '',
     family_uid TEXT,
     notes TEXT,
+    parent_link_sent TEXT, -- when the parent link email was last opened to send (ISO time, UTC)
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -229,6 +230,12 @@ export const MIGRATIONS = [
     const cols = conn.all("PRAGMA table_info(print_queue)").map((c) => c.name);
     for (const [name, type] of [["sale_price", "INTEGER"], ["sale_date", "TEXT"], ["sold_to", "TEXT"], ["sold_to_uid", "TEXT"]]) {
       if (!cols.includes(name)) conn.run(`ALTER TABLE print_queue ADD COLUMN ${name} ${type}`);
+    }
+  },
+  // When each Ninja's parent link was last emailed.
+  (conn) => {
+    if (!conn.all("PRAGMA table_info(ninjas)").some((c) => c.name === "parent_link_sent")) {
+      conn.run("ALTER TABLE ninjas ADD COLUMN parent_link_sent TEXT");
     }
   },
 ];

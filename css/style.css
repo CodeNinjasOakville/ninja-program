@@ -1095,6 +1095,7 @@ button.enrolled-badge:hover { background: #c6eed7; }
 
 /* Parent link window (a JR Ninja's parent code) */
 .jr-parent-btn { margin-left: auto; }
+.jr-link-sent { font-size: 12px; text-align: right; margin-top: 4px; }
 .parent-code-box { text-align: center; background: #eef7fd; border-radius: 10px; padding: 12px; margin: 12px 0; }
 .parent-code { font-family: Consolas, Menlo, monospace; font-size: 26px; font-weight: 700; letter-spacing: 3px; color: #14213d; margin: 4px 0; user-select: all; }
 .parent-code-page { overflow-wrap: anywhere; font-size: 13px; }

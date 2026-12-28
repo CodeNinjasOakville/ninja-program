@@ -60,6 +60,8 @@ create table if not exists public.ninjas (
   created_at text default to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS'),
   updated_at timestamptz not null default now(), deleted boolean not null default false
 );
+-- Added later: when the parent link email was last opened to send (admins only, see guard_admin_only).
+alter table public.ninjas add column if not exists parent_link_sent text;
 alter table public.leads add column if not exists ninja_uid text;
 alter table public.belt_entries add column if not exists ninja_uid text;
 alter table public.receipts add column if not exists ninja_uid text;

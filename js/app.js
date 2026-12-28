@@ -2174,11 +2174,13 @@ function jrCard(person, refresh, opts = {}) {
   if (person.skills) foot.appendChild(jrChecklist(person, refresh));
   const parentBtn = el("button", { class: "btn-secondary admin-only jr-parent-btn", type: "button", text: "🔗 Parent link",
     title: "Email the parent a link and code to see this Ninja's checklist and notes" });
-  parentBtn.addEventListener("click", () => openParentLink(person));
+  parentBtn.addEventListener("click", () => openParentLink(person, refresh));
   foot.appendChild(parentBtn);
   foot.appendChild(openBtn);
   card.appendChild(addBox);
   card.appendChild(foot);
+  const sent = linkSentText(person.parent_link_sent);
+  card.appendChild(el("div", { class: "muted admin-only jr-link-sent", text: sent ? `Parent link last emailed ${sent}` : "Parent link: no email recorded yet" }));
   return card;
 }
 
@@ -2400,7 +2402,27 @@ document.getElementById("cardsMake").addEventListener("click", async () => {
 // The code is made and checked by the shared database (parent_code / parent_view in
 // supabase/schema.sql); with it, parent.html shows only this Ninja's checklist and notes.
 
-let parentLink = null; // { uid, name, family, code }
+let parentLink = null; // { uid, name, family, code, sent, refresh }
+
+/** "2026-12-28T15:00:00Z" -> "Dec 28, 2026 (today)"; "" when no email is recorded. */
+function linkSentText(iso) {
+  const at = new Date(iso || "");
+  if (isNaN(at)) return "";
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.max(0, Math.round((midnight(new Date()) - midnight(at)) / 86400000));
+  return at.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) +
+    ` (${days === 0 ? "today" : days === 1 ? "yesterday" : days + " days ago"})`;
+}
+
+// Remembers for the whole team that these Ninjas' parent link email was opened. Returns the time, or "".
+async function recordLinkSent(uids, bannerId) {
+  try {
+    return (await api("/api/jr-ninjas/parent-link-sent", { method: "POST", body: JSON.stringify({ uids }) })).at;
+  } catch (error) {
+    showBanner(bannerId, "The email opened, but its date could not be saved: " + error.message, "error");
+    return "";
+  }
+}
 
 function parentLinkError(error) {
   const missing = error && (error.status === 404 || error.code === "PGRST202" || /could not find the function/i.test(error.message || ""));
@@ -2413,6 +2435,8 @@ function renderParentLink() {
   const access = window.ninjaParentAccess;
   const mail = window.ninjaParentEmail;
   const { name, family, code } = parentLink;
+  const sent = linkSentText(parentLink.sent);
+  document.getElementById("parentLinkSent").textContent = sent ? `Last emailed: ${sent}` : "Last emailed: no email recorded yet";
   const page = access.parentPageUrl(location.href);
   document.getElementById("parentLinkCode").textContent = code || "…";
   document.getElementById("parentLinkPage").textContent = "Parent page: " + page;
@@ -2443,7 +2467,7 @@ async function loadParentCode(makeNew) {
   }
 }
 
-async function openParentLink(person) {
+async function openParentLink(person, refresh) {
   if (!isAdminNow() || !window.ninjaParentAccess) return;
   let ninja;
   try {
@@ -2453,15 +2477,22 @@ async function openParentLink(person) {
     await confirmDialog("No Ninja record", error.message);
     return;
   }
-  parentLink = { uid: ninja.uid, name: ninja.name, family: ninja.family || null, code: "" };
+  parentLink = { uid: ninja.uid, name: ninja.name, family: ninja.family || null, code: "", sent: ninja.parent_link_sent || "", refresh };
   document.getElementById("parentLinkTitle").textContent = `Parent link for ${ninja.name}`;
   document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
   document.getElementById("parentLinkOverlay").classList.add("open");
   await loadParentCode(false);
 }
 
-document.getElementById("parentLinkEmail").addEventListener("click", () => {
-  if (parentLink && parentLink.code && document.getElementById("parentLinkEmail").target === "_blank") copyRecordBcc("parentLinkBanner");
+document.getElementById("parentLinkEmail").addEventListener("click", async () => {
+  if (!parentLink || !parentLink.code) return;
+  if (document.getElementById("parentLinkEmail").target === "_blank") copyRecordBcc("parentLinkBanner");
+  const opened = parentLink;
+  const at = await recordLinkSent([opened.uid], "parentLinkBanner");
+  if (!at) return;
+  opened.sent = at;
+  if (parentLink === opened) document.getElementById("parentLinkSent").textContent = `Last emailed: ${linkSentText(at)}`;
+  if (opened.refresh) opened.refresh();
 });
 document.getElementById("parentLinkCopy").addEventListener("click", async () => {
   if (!parentLink || !parentLink.code) return;
@@ -2497,7 +2528,13 @@ document.getElementById("parentLinkClose").addEventListener("click", () => {
 
 // ---- Email all parents their links: every JR family, one email each (admins only) ----
 
-let allLinks = null; // { run, families: [{key, parent, emails, kids: [{uid, name, code}]}], opened: Set }
+let allLinks = null; // { run, families: [{key, parent, emails, kids: [{uid, name, code, sent}]}], opened: Set }
+
+// "Last emailed Dec 28, 2026 (today)", or per child when brothers and sisters differ.
+function familySentText(f) {
+  const each = f.kids.map((k) => linkSentText(k.sent) || "no email recorded yet");
+  return "Last emailed: " + (new Set(each).size === 1 ? each[0] : f.kids.map((k, i) => `${k.name}: ${each[i]}`).join(" · "));
+}
 
 function allLinksMessage(f) {
   const access = window.ninjaParentAccess;
@@ -2530,6 +2567,7 @@ function renderAllLinks() {
     const who = el("div", { class: "all-links-who" }, [
       el("b", { text: f.kids.map((k) => k.name).join(", ") }),
       el("div", { class: "muted", text: f.emails.length ? `${f.parent ? f.parent + " · " : ""}${f.emails.join(", ")}` : `${f.parent ? f.parent + " · " : ""}no parent email on file` }),
+      el("div", { class: "muted", text: familySentText(f) }),
     ]);
     const actions = el("div", { class: "all-links-actions" });
     if (f.emails.length) {
@@ -2542,6 +2580,11 @@ function renderAllLinks() {
         allLinks.opened.add(f.key);
         if (choice !== "mailto") copyRecordBcc("allLinksBanner");
         setTimeout(renderAllLinks, 0);
+        recordLinkSent(f.kids.map((k) => k.uid), "allLinksBanner").then((at) => {
+          if (!at) return;
+          f.kids.forEach((k) => { k.sent = at; });
+          renderAllLinks();
+        });
       });
       actions.appendChild(a);
     }
@@ -2580,7 +2623,7 @@ async function openAllParentLinks() {
       const emails = window.ninjaParentEmail.splitEmails(family && family.email);
       const key = (family && family.uid) || emails.join(",") || "n:" + uid;
       if (!families.has(key)) families.set(key, { key, parent: (family && family.name) || "", emails, kids: [] });
-      families.get(key).kids.push({ uid: ninja.uid, name: ninja.name, code: "" });
+      families.get(key).kids.push({ uid: ninja.uid, name: ninja.name, code: "", sent: ninja.parent_link_sent || "" });
     }
     const all = [...families.values()].sort((a, b) => a.kids[0].name.localeCompare(b.kids[0].name));
     const kids = all.flatMap((f) => f.kids);
@@ -2608,6 +2651,7 @@ document.getElementById("allLinksNext").addEventListener("click", () => {
 document.getElementById("allLinksClose").addEventListener("click", () => {
   if (allLinks) allLinks.run = null;
   document.getElementById("allLinksOverlay").classList.remove("open");
+  if (activeView === "jr") loadJrView(); // the cards show the new dates
 });
 
 // ---- Add / Edit modal: one Ninja, any number of sessions ----

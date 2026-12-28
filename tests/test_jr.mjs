@@ -88,5 +88,15 @@ const flat = parseActiveNinjasCsv("Name,Day,Time Slot,AI,JR\nAmy (JR),Monday,4 P
 check("flat CSV reads JR from the name or the JR column",
   JSON.stringify(flat.map((e) => [e.name, e.is_ai, e.is_jr])) === JSON.stringify([["Amy", false, true], ["Bo", true, true], ["Cy", false, false]]), flat);
 
+// ---- When the parent link was last emailed
+const jrPeople = await call("GET", "/api/jr-ninjas");
+const [one, other] = jrPeople;
+check("no parent link email is recorded at first", jrPeople.every((p) => p.parent_link_sent === ""));
+const sentAt = (await call("POST", "/api/jr-ninjas/parent-link-sent", { uids: [one.uid] })).at;
+const after = await call("GET", "/api/jr-ninjas");
+check("opening the email records the time for that Ninja only", Math.abs(Date.now() - Date.parse(sentAt)) < 60000 &&
+  after.find((p) => p.uid === one.uid).parent_link_sent === sentAt && after.find((p) => p.uid === other.uid).parent_link_sent === "", after.map((p) => p.parent_link_sent));
+check("the Ninja page data has it too (used by the Parent link window)", (await call("GET", "/api/ninjas/" + one.uid)).parent_link_sent === sentAt);
+
 closeDatabase();
 finish("JR Ninjas");

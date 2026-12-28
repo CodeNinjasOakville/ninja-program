@@ -2,6 +2,7 @@
 // Notes are matched to a Ninja by name, ignoring case and spacing, like belts are.
 
 import { conn, getSetting } from "../core/db.js";
+import { requireAdmin } from "../core/role.js";
 import { route } from "./router.js";
 import { ApiError, pyStr } from "../lib/util.js";
 import { nameKey } from "../lib/belt_match.js";
@@ -50,14 +51,26 @@ route("GET", "/api/jr-ninjas", () => {
     const person = people.get(nameKey(note.name));
     if (person) person.notes.push(note);
   }
+  const sent = new Map(conn.all("SELECT uid, parent_link_sent FROM ninjas").map((n) => [n.uid, n.parent_link_sent || ""]));
   const skills = jrSkillList();
   return [...people.values()]
     .filter((p) => p.is_jr)
     .map(({ is_jr, ...p }) => {
       const notes = p.notes.sort(newestFirst);
-      return { ...p, notes, ...jrChecklist(p, notes, skills) };
+      return { ...p, notes, parent_link_sent: sent.get(p.uid) || "", ...jrChecklist(p, notes, skills) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+});
+
+// The parent link email was opened for these Ninjas. Body: {uids}. The app can't see whether Send was
+// pressed in Outlook, so opening the email is what counts as sent.
+route("POST", "/api/jr-ninjas/parent-link-sent", ({ body }) => {
+  requireAdmin("email parent links");
+  const at = new Date().toISOString();
+  for (const uid of Array.isArray(body.uids) ? body.uids : []) {
+    conn.run("UPDATE ninjas SET parent_link_sent = ? WHERE uid = ?", [at, pyStr(uid)]);
+  }
+  return { ok: true, at };
 });
 
 // One Ninja's notes, newest first.

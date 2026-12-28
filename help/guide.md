@@ -267,6 +267,8 @@ The email also tells parents what to do if Outlook (or another email app) says i
 
 **To email every JR family at once**, press **✉ Email all parents their links** in the JR Ninjas view. The window makes a code for every JR Ninja who doesn't have one yet and lists one email per family (brothers and sisters share one email, each with their own code). Press **Open next email** once per family: each press opens the next family's ready-made email in Outlook (with oakvilleonca@codeninjas.com in Bcc, as above), and you press **Send** there. Browsers only let one email open per click. You can also press **Email** on a family's row, or **Copy message** (for families with no parent email, to paste into the CRM). Opened emails are ticked off until you close the app; families who already had a code get the same code again, so re-sending is safe.
 
+**When was the link last emailed?** Admins see it on each JR card ("Parent link last emailed Dec 28, 2026 (today)"), in the Parent link window, and on each family's row when emailing everyone. The date is saved when the app opens the email in Outlook, because the app can't see whether you pressed **Send** there. **Copy the message** does not change it. Emails from before this was added show as "no email recorded yet"; look for those in the center's mailbox (every one was Bcc'd there).
+
 Under **More ▾** in the Parent link window:
 
 - **Make a new code (the old one stops working)** — if a code was sent to the wrong person or shared. Email the new code to the parent.

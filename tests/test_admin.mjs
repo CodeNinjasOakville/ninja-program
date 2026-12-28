@@ -270,6 +270,19 @@ await setMember(A.client, (await loadTeam(A.client)).find((m) => m.email === "b@
 await sync(B3);
 check("promoted without signing in again: every lead and message arrives", names(B3) === "Lead One,New Inquiry,Past Lead,Undated Lead" && local(B3, "SELECT * FROM lead_messages").length === 1, names(B3));
 
+// ---- when the parent link was last emailed: shared, and only an admin can record it
+{
+  const kid = local(A, "SELECT uid, name FROM ninjas ORDER BY uid")[0];
+  mock.setRole("b@example.com", "staff");
+  await sync(B3);
+  const { at } = await api(A, "POST", "/api/jr-ninjas/parent-link-sent", { uids: [kid.uid] });
+  await sync(A); await sync(B3);
+  const sentFor = (p) => local(p, "SELECT parent_link_sent AS s FROM ninjas WHERE uid = ?", [kid.uid])[0].s;
+  check("the date of the last parent link email reaches the others", !!at && sentFor(B3) === at, sentFor(B3));
+  const no = await tryApi(B3, "POST", "/api/jr-ninjas/parent-link-sent", { uids: [kid.uid] });
+  check("a regular account can't record one", no.error && /Only an admin/.test(no.error.message), no);
+}
+
 // ---- 3D prints for sale: an admin sets the price, a regular account can only sell
 mock.setRole("b@example.com", "staff");
 await sync(B3);

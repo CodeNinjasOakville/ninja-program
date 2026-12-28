@@ -15,7 +15,7 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
   const KEYED = new Set(["families", "ninjas"]);
   const identity = { leads: 0, belt_entries: 0, receipts: 0, active_ninjas: 0, jr_notes: 0, jr_skills: 0, print_queue: 0, lead_messages: 0 };
   const defaults = {
-    families: { name: null, email: null, phone: null }, ninjas: { belt: "", family_uid: null, notes: null },
+    families: { name: null, email: null, phone: null }, ninjas: { belt: "", family_uid: null, notes: null, parent_link_sent: null },
     leads: { ninja_uid: null, entry_number: null, parent_name: null, phone_number: null, email: null, age: null, gbs_type: null, staff_name: null, coding_experience: null, comments: null, gbs_date: null, gbs_time: null, post_gbs_follow_up: null, gbs_completed: null, lead_date: null },
     belt_entries: { old_belt: null, new_belt: null, ninja_uid: null }, receipts: { details: null, entry_type: null, ninja_uid: null }, active_ninjas: { day: null, time_slot: null, is_ai: 0, notes: null, belt: "", is_jr: 0, ninja_uid: null }, jr_notes: { author: null, ninja_uid: null }, jr_skills: { author: null, ninja_uid: null }, print_queue: { ninja_uid: null, description: null, model_link: null, file_name: null, file_type: null, file_size: null, file_data: null, printed_date: null, given_date: null, sale_price: null, sale_date: null, sold_to: null, sold_to_uid: null }, lead_messages: { received: null, body: null, reply_link: null, status: "new", original: null, email_message_id: null }, settings: {},
   };
