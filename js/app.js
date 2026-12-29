@@ -2424,6 +2424,26 @@ async function recordLinkSent(uids, bannerId) {
   }
 }
 
+// Records by hand an email the app didn't open. day: "YYYY-MM-DD", or "" to clear the record.
+// Returns the saved time ("" when cleared), or null when it could not be saved.
+async function recordLinkSentOn(uids, day, bannerId) {
+  try {
+    return (await api("/api/jr-ninjas/parent-link-sent", { method: "POST", body: JSON.stringify({ uids, date: day }) })).at;
+  } catch (error) {
+    showBanner(bannerId, error.message, "error");
+    return null;
+  }
+}
+
+/** Sets a date box to today, and stops it going past today. */
+function resetSentDate(id) {
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+  const input = document.getElementById(id);
+  input.max = today;
+  input.value = today;
+}
+
 function parentLinkError(error) {
   const missing = error && (error.status === 404 || error.code === "PGRST202" || /could not find the function/i.test(error.message || ""));
   return missing
@@ -2480,6 +2500,7 @@ async function openParentLink(person, refresh) {
   parentLink = { uid: ninja.uid, name: ninja.name, family: ninja.family || null, code: "", sent: ninja.parent_link_sent || "", refresh };
   document.getElementById("parentLinkTitle").textContent = `Parent link for ${ninja.name}`;
   document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  resetSentDate("parentLinkSentDate");
   document.getElementById("parentLinkOverlay").classList.add("open");
   await loadParentCode(false);
 }
@@ -2493,6 +2514,26 @@ document.getElementById("parentLinkEmail").addEventListener("click", async () =>
   opened.sent = at;
   if (parentLink === opened) document.getElementById("parentLinkSent").textContent = `Last emailed: ${linkSentText(at)}`;
   if (opened.refresh) opened.refresh();
+});
+async function saveParentLinkSent(day, message) {
+  const shown = parentLink;
+  const at = await recordLinkSentOn([shown.uid], day, "parentLinkBanner");
+  if (at === null) return;
+  shown.sent = at;
+  if (parentLink === shown) {
+    renderParentLink();
+    showBanner("parentLinkBanner", message, "success");
+  }
+  if (shown.refresh) shown.refresh();
+}
+document.getElementById("parentLinkRecord").addEventListener("click", () => {
+  const day = document.getElementById("parentLinkSentDate").value;
+  if (!day) { showBanner("parentLinkBanner", "Pick the date the email was sent.", "error"); return; }
+  saveParentLinkSent(day, "Recorded as sent. No email was opened.");
+});
+document.getElementById("parentLinkClear").addEventListener("click", () => {
+  document.querySelectorAll("#parentLinkOverlay details.menu[open]").forEach((d) => d.removeAttribute("open"));
+  saveParentLinkSent("", "Last emailed date cleared.");
 });
 document.getElementById("parentLinkCopy").addEventListener("click", async () => {
   if (!parentLink || !parentLink.code) return;
@@ -2573,7 +2614,7 @@ function renderAllLinks() {
     if (f.emails.length) {
       const opened = allLinks.opened.has(f.key);
       const a = el("a", { class: "btn-primary btn-small all-links-open" + (opened ? " opened" : ""), "data-key": f.key,
-        href: mail.composeLink(choice, { to: f.emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }), text: opened ? "✓ Opened" : "Email" });
+        href: mail.composeLink(choice, { to: f.emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }), text: opened ? "✓ Done" : "Email" });
       if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
       // Redrawn after the click has opened the email.
       a.addEventListener("click", () => {
@@ -2598,6 +2639,19 @@ function renderAllLinks() {
       }
     });
     actions.appendChild(copy);
+    const already = el("button", { class: "btn-secondary btn-small", type: "button", text: "Already sent",
+      title: "Record that this family's email was sent on the date picked above, without opening an email" });
+    already.addEventListener("click", async () => {
+      const day = document.getElementById("allLinksSentDate").value;
+      if (!day) { showBanner("allLinksBanner", "Pick the date the emails were sent first.", "error"); return; }
+      const at = await recordLinkSentOn(f.kids.map((k) => k.uid), day, "allLinksBanner");
+      if (at === null) return;
+      f.kids.forEach((k) => { k.sent = at; });
+      allLinks.opened.add(f.key); // "Open next email" skips them
+      renderAllLinks();
+      showBanner("allLinksBanner", `Recorded as sent for ${f.kids.map((k) => k.name).join(", ")}.`, "success");
+    });
+    actions.appendChild(already);
     list.appendChild(el("div", { class: "all-links-row" + (allLinks.opened.has(f.key) ? " done" : "") }, [who, actions]));
   });
 }
@@ -2609,6 +2663,7 @@ async function openAllParentLinks() {
   hideBanner("allLinksBanner");
   document.getElementById("allLinksList").innerHTML = "";
   document.getElementById("allLinksNext").disabled = true;
+  resetSentDate("allLinksSentDate");
   const summary = document.getElementById("allLinksSummary");
   summary.textContent = "Finding JR Ninjas and their parents…";
   document.getElementById("allLinksOverlay").classList.add("open");

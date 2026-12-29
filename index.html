@@ -919,6 +919,11 @@
         <div class="muted parent-code-page" id="parentLinkPage"></div>
       </div>
       <p id="parentLinkSent"></p>
+      <div class="link-sent-manual">
+        <label for="parentLinkSentDate">Already sent another way?</label>
+        <input type="date" id="parentLinkSentDate">
+        <button class="btn-secondary btn-small" id="parentLinkRecord" type="button">Record as sent</button>
+      </div>
       <p class="muted" id="parentLinkTo"></p>
       <div class="banner" id="parentLinkBanner"></div>
       <div class="parent-link-actions">
@@ -929,6 +934,7 @@
         <summary class="btn-secondary">More &#9662;</summary>
         <div class="menu-items">
           <button id="parentLinkNew" type="button">Make a new code (the old one stops working)</button>
+          <button id="parentLinkClear" type="button">Clear the last emailed date</button>
           <button id="parentLinkOff" type="button" class="menu-danger">Turn off parent access</button>
         </div>
       </details>
@@ -950,6 +956,11 @@
       <div class="all-links-top">
         <button class="btn-primary" id="allLinksNext" type="button">Open next email</button>
         <span class="muted">Browsers only let one email open per click, so press it once per family.</span>
+      </div>
+      <div class="link-sent-manual">
+        <label for="allLinksSentDate">Some already sent? Pick the date they went out:</label>
+        <input type="date" id="allLinksSentDate">
+        <span class="muted">then press <b>Already sent</b> on each of those families.</span>
       </div>
       <div id="allLinksList" class="all-links-list"></div>
       <div class="modal-actions">

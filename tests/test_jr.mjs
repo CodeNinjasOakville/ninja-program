@@ -98,5 +98,20 @@ check("opening the email records the time for that Ninja only", Math.abs(Date.no
   after.find((p) => p.uid === one.uid).parent_link_sent === sentAt && after.find((p) => p.uid === other.uid).parent_link_sent === "", after.map((p) => p.parent_link_sent));
 check("the Ninja page data has it too (used by the Parent link window)", (await call("GET", "/api/ninjas/" + one.uid)).parent_link_sent === sentAt);
 
+// ---- Recording by hand an email that was sent another way
+const record = (date) => call("POST", "/api/jr-ninjas/parent-link-sent", { uids: [other.uid], date });
+const sentOf = async (uid) => (await call("GET", "/api/jr-ninjas")).find((p) => p.uid === uid).parent_link_sent;
+await record("2026-01-05");
+const byHand = new Date(await sentOf(other.uid));
+check("a picked date is saved as that day here", [byHand.getFullYear(), byHand.getMonth(), byHand.getDate()].join() === "2026,0,5", byHand);
+check("recording one Ninja leaves the others alone", (await sentOf(one.uid)) === sentAt);
+for (const bad of ["2999-01-01", "2026-02-31", "last week"]) {
+  let refused = false;
+  try { await record(bad); } catch (error) { refused = /date the email was sent/.test(error.message); }
+  check(`"${bad}" is refused and the saved date is kept`, refused && (await sentOf(other.uid)) === byHand.toISOString());
+}
+await record("");
+check("an empty date clears the record", (await sentOf(other.uid)) === "");
+
 closeDatabase();
 finish("JR Ninjas");

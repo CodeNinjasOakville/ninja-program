@@ -4,7 +4,7 @@
 import { conn, getSetting } from "../core/db.js";
 import { requireAdmin } from "../core/role.js";
 import { route } from "./router.js";
-import { ApiError, pyStr } from "../lib/util.js";
+import { ApiError, pyStr, todayISO } from "../lib/util.js";
 import { nameKey } from "../lib/belt_match.js";
 import { DEFAULT_JR_SKILLS, STATUSES, buildChecklist, parseSkills, summarize } from "../lib/jr_skills.js";
 import { attendanceDays } from "../lib/rewards_by_day.js";
@@ -62,13 +62,23 @@ route("GET", "/api/jr-ninjas", () => {
     .sort((a, b) => a.name.localeCompare(b.name));
 });
 
+// "2026-12-20" (a day someone picked) -> the time to save: now for today, else noon that day.
+function sentDayToTime(day) {
+  const [y, m, d] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(day) || []).slice(1).map(Number);
+  const noon = new Date(y, m - 1, d, 12);
+  if (isNaN(noon) || todayISO(noon) !== day) throw new ApiError("Pick the date the email was sent.");
+  if (day > todayISO()) throw new ApiError("The date the email was sent can't be in the future.");
+  return day === todayISO() ? new Date().toISOString() : noon.toISOString();
+}
+
 // The parent link email was opened for these Ninjas. Body: {uids}. The app can't see whether Send was
 // pressed in Outlook, so opening the email is what counts as sent.
+// With {date: "YYYY-MM-DD"} it records an email sent some other way; {date: ""} clears the record.
 route("POST", "/api/jr-ninjas/parent-link-sent", ({ body }) => {
   requireAdmin("email parent links");
-  const at = new Date().toISOString();
+  const at = body.date === undefined ? new Date().toISOString() : body.date === "" ? "" : sentDayToTime(pyStr(body.date));
   for (const uid of Array.isArray(body.uids) ? body.uids : []) {
-    conn.run("UPDATE ninjas SET parent_link_sent = ? WHERE uid = ?", [at, pyStr(uid)]);
+    conn.run("UPDATE ninjas SET parent_link_sent = ? WHERE uid = ?", [at || null, pyStr(uid)]);
   }
   return { ok: true, at };
 });

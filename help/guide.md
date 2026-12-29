@@ -267,11 +267,19 @@ The email also tells parents what to do if Outlook (or another email app) says i
 
 **To email every JR family at once**, press **✉ Email all parents their links** in the JR Ninjas view. The window makes a code for every JR Ninja who doesn't have one yet and lists one email per family (brothers and sisters share one email, each with their own code). Press **Open next email** once per family: each press opens the next family's ready-made email in Outlook (with oakvilleonca@codeninjas.com in Bcc, as above), and you press **Send** there. Browsers only let one email open per click. You can also press **Email** on a family's row, or **Copy message** (for families with no parent email, to paste into the CRM). Opened emails are ticked off until you close the app; families who already had a code get the same code again, so re-sending is safe.
 
-**When was the link last emailed?** Admins see it on each JR card ("Parent link last emailed Dec 28, 2026 (today)"), in the Parent link window, and on each family's row when emailing everyone. The date is saved when the app opens the email in Outlook, because the app can't see whether you pressed **Send** there. **Copy the message** does not change it. Emails from before this was added show as "no email recorded yet"; look for those in the center's mailbox (every one was Bcc'd there).
+**When was the link last emailed?** Admins see it on each JR card ("Parent link last emailed Dec 28, 2026 (today)"), in the Parent link window, and on each family's row when emailing everyone. The date is saved when the app opens the email in Outlook, because the app can't see whether you pressed **Send** there. **Copy the message** does not change it. Emails from before this was added show as "no email recorded yet"; look for those in the center's mailbox (every one was Bcc'd there), then record them by hand.
+
+**To record an email that was already sent** (before the app kept track, or from somewhere else):
+
+- **One Ninja:** press **🔗 Parent link** on their card, pick the date next to **Already sent another way?** and press **Record as sent**.
+- **Several families:** press **✉ Email all parents their links**, pick the date the emails went out, then press **Already sent** on each of those families. It counts for all the brothers and sisters on that row, and **Open next email** skips the family until you close the app. Change the date for emails sent on another day.
+
+Neither one opens or sends an email. The date replaces the one shown before and can't be in the future.
 
 Under **More ▾** in the Parent link window:
 
 - **Make a new code (the old one stops working)** — if a code was sent to the wrong person or shared. Email the new code to the parent.
+- **Clear the last emailed date** — if a date was recorded by mistake. It goes back to "no email recorded yet"; the code keeps working.
 - **Turn off parent access** — the code stops working (for example when a family leaves). Pressing Parent link again later makes a new code.
 
 > Anyone who has a code can see that Ninja's checklist and notes, so only send it to that Ninja's parent. Notes are shown to the parent word for word: write them so they are fine for the parent to read. Making, replacing and turning off codes is in the activity log (the codes themselves are not).

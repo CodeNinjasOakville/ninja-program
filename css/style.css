@@ -1102,6 +1102,9 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .parent-link-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .parent-link-actions a.btn-primary { text-decoration: none; display: inline-block; }
 .parent-link-actions a.disabled { opacity: .5; pointer-events: none; }
+.link-sent-manual { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; font-size: 14px; }
+.link-sent-manual label { margin: 0; }
+.link-sent-manual input { width: auto; }
 .parent-link-more { margin-top: 10px; display: inline-block; }
 .parent-link-more .menu-items { left: 0; right: auto; }
 .jr-toolbar .jr-cards-btn { margin-left: auto; }
