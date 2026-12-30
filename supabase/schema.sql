@@ -112,6 +112,16 @@ create table if not exists public.lead_messages (
   updated_at timestamptz not null default now(), deleted boolean not null default false
 );
 
+-- Added later: camps (admins only). One row per child per camp session, imported from the camp
+-- schedule, keyed by a uid the browser makes.
+create table if not exists public.camp_signups (
+  uid text primary key, camp text not null, start_date text, end_date text, time_slot text,
+  name text not null, parent_name text, age text, email text, phone text, comments text,
+  class_code text, nickname text, email_sent text,
+  created_at text default to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at timestamptz not null default now(), deleted boolean not null default false
+);
+
 create table if not exists public.settings (
   key text primary key, value text not null,
   updated_at timestamptz not null default now()
@@ -125,6 +135,7 @@ create index if not exists jr_notes_updated on public.jr_notes (updated_at);
 create index if not exists jr_skills_updated on public.jr_skills (updated_at);
 create index if not exists print_queue_updated on public.print_queue (updated_at);
 create index if not exists lead_messages_updated on public.lead_messages (updated_at);
+create index if not exists camp_signups_updated on public.camp_signups (updated_at);
 create index if not exists settings_updated on public.settings (updated_at);
 create index if not exists families_updated on public.families (updated_at);
 create index if not exists ninjas_updated on public.ninjas (updated_at);
@@ -246,7 +257,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['leads','belt_entries','receipts','active_ninjas','jr_notes','jr_skills','print_queue','lead_messages','settings','families','ninjas'] loop
+  foreach t in array array['leads','belt_entries','receipts','active_ninjas','jr_notes','jr_skills','print_queue','lead_messages','settings','families','ninjas','camp_signups'] loop
     execute format('drop trigger if exists touch on public.%I', t);
     execute format('create trigger touch before insert or update on public.%I for each row execute function public.touch_updated_at()', t);
     -- Every add / change / delete goes in the activity log.
@@ -331,6 +342,10 @@ create policy staff_upcoming on public.leads for select to authenticated
 drop policy if exists team_all on public.lead_messages;
 drop policy if exists admins_all on public.lead_messages;
 create policy admins_all on public.lead_messages for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+drop policy if exists team_all on public.camp_signups;
+drop policy if exists admins_all on public.camp_signups;
+create policy admins_all on public.camp_signups for all to authenticated
   using ((select public.is_admin())) with check ((select public.is_admin()));
 
 -- Admin-only changes, refused for regular accounts even if someone gets around the app's buttons.

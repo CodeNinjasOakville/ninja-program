@@ -144,6 +144,7 @@ const SYNONYMS = [
   ["edit", "change", "rename", "fix"],
   ["pdf", "download", "printable"],
   ["drive", "folder", "folders", "google"],
+  ["camp", "camps", "camper", "campers", "tinkercad"],
   ["jr", "junior", "scratchjr"],
   ["email", "emails", "emailing", "mail", "outlook", "newsletter", "bcc"],
   ["template", "templates", "ready-made", "wording"],

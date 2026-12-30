@@ -1118,3 +1118,17 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .all-links-who { min-width: 0; overflow-wrap: anywhere; }
 .all-links-actions { display: flex; gap: 6px; flex: none; }
 .all-links-actions a { text-decoration: none; }
+
+/* ---------- Camps page ---------- */
+.camp-card { background: #fff; border: 1px solid var(--border); border-radius: 8px; margin: 0 0 16px; overflow: hidden; }
+.camp-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.camp-title { flex: 1 1 240px; font-size: 16px; }
+.camp-code { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.camp-code input, .camp-table input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 13px; color: var(--ink); }
+.camp-table input { width: 140px; }
+.camp-table { overflow-x: auto; }
+.camp-table th { position: static; }
+.camp-table tbody tr:last-child td { border-bottom: 0; }
+.camp-comment { white-space: normal; max-width: 260px; }
+.camp-review-camp { padding: 6px 10px; background: #fafbfd; font-weight: 600; font-size: 12.5px; }
+.camp-warnings { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }

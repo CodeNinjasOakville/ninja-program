@@ -7,5 +7,6 @@ import "./jr.js";
 import "./rewards.js";
 import "./prints.js";
 import "./drive.js";
+import "./camps.js";
 
 export { handleRequest, onDataChanged } from "./router.js";

@@ -62,6 +62,22 @@ export const TEMPLATES = [
       "See you next time!\n",
   },
   {
+    id: "camp",
+    label: "Camp: Tinkercad designs from home",
+    subject: "See {ninja}'s 3D designs from home",
+    body:
+      "Hi {parent},\n\n" +
+      "At our {camp} camp, {ninja} learned 3D modelling in Tinkercad. The designs can be opened and worked on from home too. " +
+      "It is free and runs in a web browser; a computer with a mouse works best.\n\n" +
+      "1. Go to https://www.tinkercad.com/joinclass\n" +
+      "2. Enter the class code: {class code}\n" +
+      "3. Choose to join with a nickname, and enter: {nickname}\n" +
+      "4. Open any design and click Tinker this to edit it\n\n" +
+      "Please keep these details private: anyone who has them can open the designs. The class will stay open until [last day].\n\n" +
+      "To keep a copy, open a design, click Export and choose .STL. That file can be 3D printed, but it can't be edited as easily as the design in Tinkercad.\n\n" +
+      "Questions? Just reply to this email.\n",
+  },
+  {
     id: "general",
     label: "General note to parents",
     subject: "",
@@ -72,6 +88,9 @@ export const TEMPLATES = [
 /** The setting admins save their own templates in: { templates: [{id, label, subject, body}], missed_text }. */
 export const TEMPLATES_SETTING = "message_templates";
 export const MISSED_ID = "missed";
+/** The email the Camps page starts on (js/lib/camps.js also fills in {camp}, {class code} and {nickname}). */
+export const CAMP_ID = "camp";
+const ALWAYS_KEPT = [MISSED_ID, CAMP_ID]; // used by a button, so they can be changed but not deleted
 const MAX_TEMPLATES = 40;
 
 function slug(text) {
@@ -80,7 +99,7 @@ function slug(text) {
 
 /**
  * Tidy a list of templates before saving: names required, ids kept (or made from the name) and
- * never repeated, "Blank" left out (it is always offered), and the missed-class one always kept.
+ * never repeated, "Blank" left out (it is always offered), and the missed-class and camp ones always kept.
  */
 export function cleanTemplates(list) {
   if (!Array.isArray(list)) throw new Error("templates must be a list");
@@ -100,7 +119,7 @@ export function cleanTemplates(list) {
     used.add(id);
     out.push({ id, label, subject, body });
   });
-  if (!out.some((t) => t.id === MISSED_ID)) out.push({ ...TEMPLATES.find((t) => t.id === MISSED_ID) });
+  ALWAYS_KEPT.filter((id) => !out.some((t) => t.id === id)).forEach((id) => out.push({ ...TEMPLATES.find((t) => t.id === id) }));
   return out;
 }
 
@@ -108,7 +127,7 @@ export function cleanTemplates(list) {
 export function templatesFrom(saved) {
   const own = saved && Array.isArray(saved.templates) && saved.templates.length ? saved.templates : TEMPLATES.filter((t) => t.id !== "blank");
   const list = [TEMPLATES[0], ...own.filter((t) => t && t.id !== "blank")];
-  if (!list.some((t) => t.id === MISSED_ID)) list.push(TEMPLATES.find((t) => t.id === MISSED_ID));
+  ALWAYS_KEPT.filter((id) => !list.some((t) => t.id === id)).forEach((id) => list.push(TEMPLATES.find((t) => t.id === id)));
   return list;
 }
 

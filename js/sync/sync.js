@@ -19,10 +19,10 @@ import { setProfile } from "../core/role.js";
 const OVERLAP_MS = 120000;   // re-ask for the last 2 minutes each time, in case a change committed late
 const PAGE = 1000;
 const CHUNK = 400;
-// Regular accounts may see only some of these rows (upcoming GBS; no messages), and which ones changes
+// Regular accounts may see only some of these rows (upcoming GBS; no messages or camps), and which ones changes
 // without the row changing: a GBS passes, or a lead is deleted or given another date. So for them
 // the whole (short) list is fetched every round and rows no longer in it are dropped here.
-const LIMITED_TABLES = ["leads", "lead_messages"];
+const LIMITED_TABLES = ["leads", "lead_messages", "camp_signups"];
 
 // The website was updated but the shared database wasn't (supabase/schema.sql not run yet):
 // say exactly that instead of "not found".

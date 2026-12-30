@@ -9,7 +9,7 @@ export const SHEET_NAMES = {
   ninjas: "Ninja records", families: "Families (parents)", active_ninjas: "Roster (classes)", leads: "Leads",
   belt_entries: "Belt-ups", receipts: "Rewards given", jr_notes: "JR notes", jr_skills: "JR skills",
   print_queue: "3D print queue", lead_messages: "Lead messages", settings: "Settings", profiles: "Team members",
-  parent_codes: "Parent codes",
+  parent_codes: "Parent codes", camp_signups: "Camps",
 };
 export const ACTION_NAMES = { added: "Added", changed: "Changed", deleted: "Deleted", restored: "Restored" };
 
@@ -19,6 +19,7 @@ const FIELD_NAMES = {
   ninja_name: "child", name: "name", parent_name: "parent", phone_number: "phone", day: "day", time_slot: "time",
   is_ai: "AI", is_jr: "JR", old_belt: "old belt", new_belt: "new belt", reward_type: "reward", gbs_date: "GBS date",
   gbs_time: "GBS time", inquiry_status: "inquiry", value: "value", role: "role", locked: "locked",
+  start_date: "starts", end_date: "ends", class_code: "class code", email_sent: "email opened",
 };
 
 export async function loadTeam(client) {

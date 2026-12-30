@@ -13,6 +13,7 @@ The top bar has these pages:
 - **Ninjas** — everyone enrolled now, their classes and the JR Ninjas view.
 - **Belts & Rewards** — Rewards owed, Belt-ups, Rewards given and the 3D print queue.
 - **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session). Regular accounts see this page as **Upcoming GBS**: only the GBS still to come.
+- **Camps** — admins only: who is in each camp, their Tinkercad logins, and emails to their parents.
 - **Drive folders** — the shared Google Drive folders staff use.
 - **Settings** — your account (password, sync, auto sign-out) and, for admins, the lists used in the forms and the message templates.
 - **Admin** — admins only: team members, the activity log and the whole-database tools. See **Admin page**.
@@ -37,12 +38,13 @@ Only admins can:
 - email or message parents (**Email parents**, **Email**, **Missed**), and give out parent codes (**Parent link** on a JR card);
 - see **New inquiries**, **Messages** and **Past & other leads**, and add, edit, import or delete leads;
 - import belts from a file or paste many belt-ups at once;
+- see and use the **Camps** page;
 - add, change or remove **Drive folders**;
 - put 3D prints nobody collected up for sale and set their price;
 - change the lists and message templates on the **Settings** page;
 - download or replace the whole database, see the activity log and manage the team (the **Admin** page).
 
-A regular account doesn't see the buttons for these. The shared database checks the important ones itself: a regular account is never sent past leads, inquiries or messages, and can't change the schedule, parent details, leads or settings even if someone gets around the app. If a change is refused, a **Not saved** window explains why and the change is undone on your screen. **Settings → Your account** shows which kind of account you have.
+A regular account doesn't see the buttons for these. The shared database checks the important ones itself: a regular account is never sent past leads, inquiries, messages or camp sign-ups, and can't change the schedule, parent details, leads or settings even if someone gets around the app. If a change is refused, a **Not saved** window explains why and the change is undone on your screen. **Settings → Your account** shows which kind of account you have.
 
 > For admins: a lead shows for regular accounts only while it has a GBS date of today or later and is not waiting under New inquiries. Marking an inquiry complete (with its GBS date filled in) makes it appear for them.
 
@@ -502,6 +504,51 @@ Importing, pasting and deleting are for admins only.
 
 Turning CRM emails into leads is set up once by the admin: an Outlook rule forwards the emails to Postmark, which passes them to a Supabase function. The step-by-step setup is in the file INQUIRY_EMAILS.md in the project.
 
+## Camps page
+
+### Camps page overview
+
+Admins only. The **Camps** page shows every child signed up for a camp, one box per camp with its dates and time. It opens on the camp week that is on now or comes next; pick another week, or **All weeks**, at the top. The search box finds a camp, child, parent, email or phone number.
+
+Each camp has a box for its **Tinkercad class code**, and each child has a box for their **Tinkercad nickname** and shows when their parent was **Last emailed**. Both boxes save when you leave them or press Enter.
+
+Camps are kept apart from the Ninjas page: importing or removing a camp never changes the roster, and a camper doesn't need to be an enrolled Ninja.
+
+### Importing the camp schedule
+
+1. Press **Import camp schedule** and pick the camp schedule Excel file (.xlsx) as it is. One sheet saved as .csv works too.
+2. Check the window that opens. Nothing has changed yet. It lists **New sign-ups**, **Changes** (already here, but different in the file) and children **Not in this file any more**. Anything under **Worth checking** is a likely typing mistake in the file, such as one child spelled two ways.
+3. Untick what you don't want and press the button at the bottom, for example **Add 12, change 2** (it says **Nothing to apply** when nothing is ticked). Children who are no longer in the file are only removed if you tick them.
+
+Import the file again whenever it changes. Class codes, nicknames and email dates are kept. To correct a name, email or phone number, fix it in the file and import it again. A cell left blank in the file does not erase what is already here.
+
+**How the file is read:** every sheet with a **Name of Camp** column and a **Ninja Name** (or Child Name, Name of Child, Name of Ninja) column is read; other sheets, like the sensei schedule and totals, are skipped. The dates and time come from **Date of Camp:** and **Time:** above the table. Parents Name, Age, Email Address, Phone Number and Comments are used when they are there. A parent typed as "Lee, Kim" is saved as Kim Lee.
+
+### Giving families their Tinkercad login
+
+Parents and children can open the camp's 3D designs from home with the class code and the child's nickname.
+
+1. In Tinkercad, open the class to see its class code and each student's nickname.
+2. On the Camps page, type the code into **Tinkercad class code** and each child's **Tinkercad nickname**, exactly as they are in Tinkercad.
+3. Press **✉ Email all parents** on that camp.
+4. Under **Fill in the blanks**, pick the last day the class stays open.
+5. Press **Open next email** once per family. Each press opens the next family's ready-made email in Outlook, with their own child's nickname, and you press **Send** there. Brothers and sisters in the same camp share one email. **Email** on a family's row opens just that one, and **Copy message** copies it instead.
+
+A family with something missing says **Still needed** (the class code, a nickname or a blank) and can't be emailed until it is filled in. Every email has **oakvilleonca@codeninjas.com** in **Bcc** for our records, and opens the way you last picked under **Open in** in the Email parents window.
+
+**Start from** offers the other message templates too, so the same window works for any note to a camp's parents. What you type here is for this time only; to change the wording for good, edit the template under **Settings → Message templates**.
+
+> **Last emailed** is saved when the email opens in Outlook. The app can't see whether you pressed **Send**.
+
+> Keep the class and its students in Tinkercad until the date you gave parents: deleting them can delete the designs.
+
+### Removing camps
+
+- ✖ beside a child removes them from that camp. ✖ at the top of a camp removes the whole camp.
+- **More ▾ → Remove all camps shown…** removes every camp on the screen (the week picked, or what the search found).
+
+An admin can bring back something removed by mistake from the activity log (see Restoring something deleted).
+
 ## Drive folders page
 
 ### Using Drive folders
@@ -542,12 +589,13 @@ The ready-made messages under **Start from** in the Email parents window are kep
 - **+ Add a template** adds a new one at the bottom.
 - **↑ Move up** and **↓ Move down** change the order under Start from. **Delete template** removes one.
 - The template marked **used for Missed** is the email the Missed button uses. It can be changed but not deleted.
+- The template marked **used for Camps** is the email the Camps page starts from. It can be changed but not deleted, and it can also use **{camp}**, **{class code}** and **{nickname}**. It is offered on the Camps page only.
 - **Missed class text message** is the text the Missed button gives you to paste into the CRM.
 - Press **Save templates**. Nothing changes for the team until you do, and a teammate's update does not wipe what you are typing.
 
 In templates, **{parent}**, **{ninja}**, **{day}** and **{time}** are filled in for each family, and anything in [square brackets], such as [first day], gets a box to fill in when the message is sent.
 
-> Until an admin saves templates for the first time, the app offers its built-in ones (Holiday closure, Class cancelled, Missed class, General note).
+> Until an admin saves templates for the first time, the app offers its built-in ones (Holiday closure, Class cancelled, Missed class, Camp: Tinkercad designs from home, General note).
 
 ### Your account
 

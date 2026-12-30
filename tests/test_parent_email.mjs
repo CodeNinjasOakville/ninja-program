@@ -123,8 +123,8 @@ const cleaned = cleanTemplates([
 ]);
 check("names trimmed, Windows line breaks fixed", cleaned[0].label === "Holiday" && cleaned[0].body === "Hi {parent}\nBye");
 check("new templates get an id from their name, never repeated", cleaned[1].id === "picture-day" && cleaned[2].id === "picture-day-2", cleaned.map((t) => t.id));
-check("an empty new template is skipped, and nothing can take Blank's place", !cleaned.some((t) => t.id === "blank") && cleaned.length === 5, cleaned.map((t) => t.id));
-check("the missed-class template is always kept", cleaned.some((t) => t.id === "missed"));
+check("an empty new template is skipped, and nothing can take Blank's place", !cleaned.some((t) => t.id === "blank") && cleaned.length === 6, cleaned.map((t) => t.id));
+check("the missed-class and camp templates are always kept", ["missed", "camp"].every((id) => cleaned.some((t) => t.id === id)));
 let threw = "";
 try { cleanTemplates([{ label: "", subject: "Hi", body: "x" }]); } catch (e) { threw = e.message; }
 check("a template needs a name", /name/i.test(threw), threw);
@@ -137,7 +137,7 @@ const savedT = await handleRequest("PUT", "/api/message-templates", {
   templates: [{ id: "", label: "Picture day", subject: "Picture day on [date]", body: "Hi {parent}, ..." }, ...before.templates.filter((t) => t.id === "missed")],
   missed_text: "Hi {parent}, {ninja} missed class.",
 });
-check("route: an admin saves templates", savedT.saved && savedT.templates.map((t) => t.id).join(",") === "blank,picture-day,missed", savedT.templates.map((t) => t.id));
+check("route: an admin saves templates", savedT.saved && savedT.templates.map((t) => t.id).join(",") === "blank,picture-day,missed,camp", savedT.templates.map((t) => t.id));
 const after = await handleRequest("GET", "/api/message-templates");
 check("route: saved templates and text are kept (shared setting, synced to the team)", after.templates[1].label === "Picture day" && after.missed_text === "Hi {parent}, {ninja} missed class.");
 setProfile({ email: "staff@example.com", role: "staff", locked: false });

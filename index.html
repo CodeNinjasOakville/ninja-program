@@ -30,6 +30,7 @@
       <button class="tab-btn active" data-group="ninjas">Ninjas</button>
       <button class="tab-btn" data-group="rewards">Belts &amp; Rewards</button>
       <button class="tab-btn" data-group="leads" id="leadsTabBtn">Leads</button>
+      <button class="tab-btn admin-only" data-group="camps">Camps</button>
       <button class="tab-btn" data-group="drive">Drive folders</button>
       <button class="tab-btn" data-group="settings">Settings</button>
       <button class="tab-btn admin-only" data-group="admin">Admin</button>
@@ -319,6 +320,34 @@
     </section>
 
     <!-- ============ DRIVE FOLDERS ============ -->
+    <section id="tab-camps" class="tab-panel">
+      <p class="page-intro">Who is in each camp, from the camp schedule file. Type in the Tinkercad class code and each
+        child's nickname, then email the parents so their designs can be opened from home.</p>
+      <div class="panel-header">
+        <select id="campsWeek" aria-label="Camp week"></select>
+        <input type="text" id="campsSearch" placeholder="Search camp, child, parent, email or phone&hellip;">
+        <div class="spacer"></div>
+        <button class="btn-primary" id="importCampsBtn" title="The camp schedule: the Excel file (.xlsx), or one of its sheets saved as .csv">Import camp schedule</button>
+        <details class="menu">
+          <summary class="btn-secondary">More &#9662;</summary>
+          <div class="menu-items">
+            <button class="menu-danger" id="deleteCampsBtn">Remove all camps shown&hellip;</button>
+          </div>
+        </details>
+        <input type="file" id="importCampsFile" accept=".xlsx,.csv" style="display:none;">
+      </div>
+      <details class="help">
+        <summary>How importing a camp schedule works</summary>
+        <p>Press <b>Import camp schedule</b> and pick the Excel file as it is. Every sheet with a <b>Name of Camp</b> and a
+          <b>Ninja Name</b> (or Child Name) column is read, with the dates and time written above the table; other sheets
+          are skipped. Nothing changes straight away: a window lists new sign-ups, changes, and children who are no longer
+          in the file, and you tick what to apply. Class codes and nicknames are kept when you import again.</p>
+      </details>
+      <div class="banner" id="campsBanner"></div>
+      <div id="campsList"></div>
+      <div class="empty-state" id="campsEmpty"></div>
+    </section>
+
     <section id="tab-drive" class="tab-panel">
       <p class="page-intro">Shared Google Drive folders for staff: where to put gold belt submissions, sensei games and so on.
         Press <b>Open</b> to go to a folder (in a new tab). Everyone signed in sees the same list.</p>
@@ -965,6 +994,45 @@
       <div id="allLinksList" class="all-links-list"></div>
       <div class="modal-actions">
         <button class="btn-secondary" id="allLinksClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Review a camp schedule before importing ============ -->
+  <div class="modal-overlay" id="campReviewOverlay">
+    <div class="modal wide">
+      <h2>Import camp schedule</h2>
+      <p class="muted" id="campReviewSummary"></p>
+      <div class="banner error" id="campReviewError"></div>
+      <div id="campReviewLists"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="campReviewCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="campReviewSubmit" type="button">Nothing to apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Email every parent in a camp ============ -->
+  <div class="modal-overlay" id="campEmailOverlay">
+    <div class="modal wide">
+      <h2 id="campEmailTitle">Email all parents</h2>
+      <p class="muted">One email per family, with their own child's nickname filled in (brothers and sisters share one email).
+        Nothing is sent by the app: each button opens a ready-made email in Outlook, and you press Send.</p>
+      <div class="field"><label for="campEmailTemplate">Start from</label><select id="campEmailTemplate"></select></div>
+      <div class="field"><label for="campEmailSubject">Subject</label><input type="text" id="campEmailSubject"></div>
+      <div class="field"><label for="campEmailBody">Message</label><textarea id="campEmailBody" rows="10"></textarea>
+        <div class="hint">Filled in for each family: {parent}, {ninja}, {camp}, {class code}, {nickname}, {day} (the camp dates) and {time}.
+          Changes here are for this time only; to keep them, edit the template in Settings.</div></div>
+      <div class="field" id="campEmailBlanksField"><label>Fill in the blanks</label><div id="campEmailBlanks" class="email-blanks"></div></div>
+      <p id="campEmailSummary"></p>
+      <div class="banner" id="campEmailBanner"></div>
+      <div class="all-links-top">
+        <button class="btn-primary" id="campEmailNext" type="button">Open next email</button>
+        <span class="muted">Browsers only let one email open per click, so press it once per family.</span>
+      </div>
+      <div id="campEmailList" class="all-links-list"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="campEmailClose" type="button">Close</button>
       </div>
     </div>
   </div>

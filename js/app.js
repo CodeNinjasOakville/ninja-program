@@ -326,7 +326,7 @@ document.getElementById("tagBeltsClose").addEventListener("click", () => {
 // PAGES: Ninjas, Belts & Rewards (4 parts), Leads, Drive folders, Settings (+ account), Help (js/help/help_page.js)
 // ================================================================
 
-const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], drive: ["drive"], settings: ["settings", "security"], help: ["help"], admin: ["admin"] };
+const PAGE_PANELS = { ninjas: ["active"], rewards: ["rewards", "belts", "history", "prints"], leads: ["leads"], camps: ["camps"], drive: ["drive"], settings: ["settings", "security"], help: ["help"], admin: ["admin"] };
 let rewardsPart = "rewards"; // which part of Belts & Rewards is showing
 // The parts of Leads (tabs inside the page) and the element each one shows; see applyLeadsView.
 const LEADS_VIEWS = { upcoming: "upcomingLeads", inquiries: "inquiryLeads", messages: "leadMessages", table: "leadsTableWrap" };
@@ -341,6 +341,7 @@ function loadPanel(panel) {
   if (panel === "prints") loadPrints();
   if (panel === "active") loadActiveNinjas();
   if (panel === "drive") loadDriveFolders();
+  if (panel === "camps") loadCamps();
   if (panel === "admin" && window.ninjaAdminPanel) window.ninjaAdminPanel.refresh();
 }
 
@@ -1121,7 +1122,8 @@ function emailMissedText() {
 function fillTemplatePicker() {
   const tmpl = document.getElementById("emailTemplate");
   tmpl.innerHTML = "";
-  emailTemplates().forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
+  // The camp one needs a class code and nickname, so it is only offered on the Camps page.
+  emailTemplates().filter((t) => t.id !== "camp").forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
   if (!emailTemplates().some((t) => t.id === emailDraft.template)) emailDraft.template = "blank";
   tmpl.value = emailDraft.template;
 }
@@ -5132,6 +5134,7 @@ function drawTemplateList(openIndex) {
     const summary = el("summary", {}, [el("b", { text: t.label || "New template" })]);
     if (t.subject) summary.appendChild(el("span", { class: "muted", text: " \u2014 " + t.subject }));
     if (t.id === "missed") summary.appendChild(el("span", { class: "template-tag", text: "used for Missed" }));
+    if (t.id === "camp") summary.appendChild(el("span", { class: "template-tag", text: "used for Camps" }));
     card.appendChild(summary);
     const field = (labelText, node) => el("label", { class: "template-field" }, [el("span", { text: labelText }), node]);
     const name = el("input", { type: "text", value: t.label });
@@ -5164,7 +5167,9 @@ function drawTemplateList(openIndex) {
     down.addEventListener("click", () => move(i + 1));
     actions.appendChild(up);
     actions.appendChild(down);
-    if (t.id !== "missed") {
+    if (t.id === "camp") {
+      actions.appendChild(el("span", { class: "muted", text: "The Camps page starts its emails from this one, so it can be changed but not deleted. It can also use {camp}, {class code} and {nickname}." }));
+    } else if (t.id !== "missed") {
       const del = el("button", { class: "btn-danger btn-small", type: "button", text: "Delete template" });
       del.addEventListener("click", async () => {
         if (!(await confirmDialog("Delete template?", `Delete the "${t.label || "new"}" template? It is gone for everyone once you press Save templates.`))) return;
@@ -5204,6 +5209,372 @@ document.getElementById("saveTemplatesBtn").addEventListener("click", async () =
 });
 
 // ================================================================
+// CAMPS (admins only): sign-ups from the camp schedule file, Tinkercad class codes and nicknames,
+// and one email per family. Reading / comparing the file and the email text: js/lib/camps.js
+// ================================================================
+
+let campGroups = [];       // GET /api/camps
+let campsWeek = null;      // start date picked, "" = all weeks, null = not picked yet
+let campReview = null;     // what the import window is showing
+let campMail = null;       // { group, opened: Set, blanks: {}, template }
+
+const campTitle = (g) => `${window.ninjaCamps.campDatesLabel(g.start_date, g.end_date)}${g.time_slot ? " \u00b7 " + g.time_slot : ""}`;
+
+async function loadCamps() {
+  if (!isAdminNow()) return;
+  try {
+    campGroups = await api("/api/camps");
+  } catch (error) {
+    showBanner("campsBanner", error.message, "error");
+    return;
+  }
+  renderCamps();
+}
+
+function renderCampWeeks() {
+  const weeks = new Map(campGroups.map((g) => [g.start_date, g]));
+  const starts = [...weeks.keys()];   // already in date order
+  // Opens on the camp week that is on now or comes next, else the latest one.
+  if (campsWeek === null || (campsWeek !== "" && !weeks.has(campsWeek))) {
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    campsWeek = starts.length ? starts.find((s) => (weeks.get(s).end_date || s) >= today) ?? starts[starts.length - 1] : null;
+  }
+  const select = document.getElementById("campsWeek");
+  select.innerHTML = "";
+  select.appendChild(el("option", { value: "all", text: "All weeks" }));
+  starts.forEach((s) => select.appendChild(el("option", { value: "w" + s, text: window.ninjaCamps.campDatesLabel(s, weeks.get(s).end_date) })));
+  select.value = campsWeek ? "w" + campsWeek : "all";
+  select.style.display = starts.length ? "" : "none";
+}
+
+function campsShown() {
+  const search = document.getElementById("campsSearch").value.trim().toLowerCase();
+  const number = /[a-z@]/.test(search) ? "" : search.replace(/\D/g, "");
+  const hit = (k) => [k.name, k.parent_name, k.email, k.nickname, k.phone].some((v) => String(v || "").toLowerCase().includes(search)) ||
+    (number.length >= 3 && String(k.phone || "").replace(/\D/g, "").includes(number));
+  return campGroups.filter((g) => !campsWeek || g.start_date === campsWeek)
+    .filter((g) => !search || g.camp.toLowerCase().includes(search) || g.kids.some(hit));
+}
+
+// A text box that saves when you leave it (or press Enter).
+function campInput(value, attrs, save) {
+  const input = el("input", { type: "text", autocomplete: "off", spellcheck: "false", maxlength: "60", ...attrs, value: value || "" });
+  let saved = value || "";
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+  input.addEventListener("change", async () => {
+    const next = input.value.trim(), before = saved;
+    input.value = next;
+    if (next === before) return;
+    saved = next;
+    try {
+      await save(next);
+      input.setAttribute("value", next);
+      hideBanner("campsBanner");
+    } catch (error) {
+      saved = before;
+      showBanner("campsBanner", "Not saved: " + error.message, "error");
+    }
+  });
+  return input;
+}
+
+async function removeCampSignups(uids, title, message) {
+  if (!(await confirmDialog(title, message))) return;
+  try {
+    await api("/api/camps/remove", { method: "POST", body: JSON.stringify({ uids }) });
+    showBanner("campsBanner", `${plural(uids.length, "sign-up")} removed.`, "success");
+  } catch (error) {
+    showBanner("campsBanner", error.message, "error");
+  }
+  loadCamps();
+}
+
+function campCard(g) {
+  const code = campInput(g.class_code, { placeholder: "e.g. ABC-DEF-GHI", "aria-label": `Tinkercad class code for ${g.camp}` }, async (value) => {
+    const before = g.class_code;
+    g.class_code = value;             // straight away, so the email window opened next has it
+    try {
+      await api("/api/camps/class-code", { method: "PUT", body: JSON.stringify({ uids: g.kids.map((k) => k.uid), class_code: value }) });
+    } catch (error) { g.class_code = before; throw error; }
+  });
+  const email = el("button", { class: "btn-primary", type: "button", text: "\u2709 Email all parents" });
+  email.addEventListener("click", () => openCampEmail(g));
+  const remove = el("button", { class: "btn-icon", type: "button", title: "Remove this camp", "aria-label": `Remove ${g.camp}`, text: "\u2716" });
+  remove.addEventListener("click", () => removeCampSignups(g.kids.map((k) => k.uid), "Remove this camp?",
+    `Remove ${g.camp} (${campTitle(g)}) and its ${plural(g.kids.length, "sign-up")}, with their nicknames and class code?\n\nChildren on the Ninjas page are not touched.`));
+
+  const body = el("tbody");
+  g.kids.forEach((k) => {
+    const nickname = campInput(k.nickname, { placeholder: "nickname", "aria-label": `Tinkercad nickname for ${k.name}` }, async (value) => {
+      const before = k.nickname;
+      k.nickname = value;
+      try {
+        await api("/api/camps/nickname", { method: "PUT", body: JSON.stringify({ uid: k.uid, nickname: value }) });
+      } catch (error) { k.nickname = before; throw error; }
+    });
+    const del = el("button", { class: "btn-icon", type: "button", title: "Remove from this camp", "aria-label": `Remove ${k.name}`, text: "\u2716" });
+    del.addEventListener("click", () => removeCampSignups([k.uid], "Remove from this camp?", `Remove ${k.name} from ${g.camp} (${campTitle(g)})?`));
+    const name = el("td", {}, [el("b", { text: k.name })]);
+    if (k.comments) name.appendChild(el("div", { class: "muted camp-comment", text: k.comments }));
+    body.appendChild(el("tr", {}, [name, el("td", { text: k.age || "" }), el("td", { text: k.parent_name || "" }),
+      k.email ? el("td", { text: k.email }) : el("td", { class: "email-warning", text: "no email" }), el("td", { text: k.phone || "" }),
+      el("td", {}, [nickname]), el("td", { class: "muted", text: linkSentText(k.email_sent) || "not yet" }), el("td", {}, [del])]));
+  });
+  const head = el("tr", {}, ["Child", "Age", "Parent", "Email", "Phone", "Tinkercad nickname", "Last emailed", ""].map((t) => el("th", { text: t })));
+  return el("div", { class: "camp-card" }, [
+    el("div", { class: "camp-head" }, [
+      el("div", { class: "camp-title" }, [el("b", { text: g.camp }), el("div", { class: "muted", text: `${campTitle(g)} \u00b7 ${plural(g.kids.length, "child", "children")}` })]),
+      el("label", { class: "camp-code" }, [el("span", { text: "Tinkercad class code" }), code]), email, remove]),
+    el("div", { class: "camp-table" }, [el("table", {}, [el("thead", {}, [head]), body])]),
+  ]);
+}
+
+function renderCamps() {
+  renderCampWeeks();
+  const shown = campsShown();
+  const list = document.getElementById("campsList");
+  list.innerHTML = "";
+  shown.forEach((g) => list.appendChild(campCard(g)));
+  const empty = document.getElementById("campsEmpty");
+  empty.style.display = shown.length ? "none" : "block";
+  empty.textContent = campGroups.length ? "No camps match." : "No camps yet. Press Import camp schedule and pick the Excel file.";
+  document.getElementById("deleteCampsBtn").disabled = !shown.length;
+}
+
+document.getElementById("campsWeek").addEventListener("change", (e) => {
+  campsWeek = e.target.value === "all" ? "" : e.target.value.slice(1);
+  renderCamps();
+});
+document.getElementById("campsSearch").addEventListener("input", renderCamps);
+document.getElementById("deleteCampsBtn").addEventListener("click", () => {
+  const shown = campsShown();
+  const uids = shown.flatMap((g) => g.kids.map((k) => k.uid));
+  if (uids.length) removeCampSignups(uids, "Remove all camps shown?",
+    `Remove ${shown.map((g) => `${g.camp} (${campTitle(g)})`).join(", ")}: ${plural(uids.length, "sign-up")}, with their nicknames and class codes?\n\nChildren on the Ninjas page are not touched.`);
+});
+
+// ---- Import: pick the file, review, apply what is ticked ----
+
+document.getElementById("importCampsBtn").addEventListener("click", () => document.getElementById("importCampsFile").click());
+document.getElementById("importCampsFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  hideBanner("campsBanner");
+  try {
+    openCampReview(await apiUpload("/api/camps/import", file));
+  } catch (error) {
+    showBanner("campsBanner", error.message, "error");
+  } finally {
+    e.target.value = "";
+  }
+});
+
+function openCampReview(result) {
+  campReview = { add: [], update: [], remove: [] };   // [{ box, value }]
+  hideBanner("campReviewError");
+  document.getElementById("campReviewSummary").textContent =
+    `${plural(result.total, "sign-up")} found on ${result.sheets.join(", ")}.` + (result.same ? ` ${result.same} already here with no changes.` : "");
+  const lists = document.getElementById("campReviewLists");
+  lists.innerHTML = "";
+
+  if (result.warnings.length) {
+    lists.appendChild(el("div", { class: "review-head", text: "Worth checking" }));
+    lists.appendChild(el("ul", { class: "camp-warnings" }, result.warnings.map((w) => el("li", { text: w }))));
+  }
+  const section = (kind, title, note, items, checked, describe) => {
+    if (!items.length) return;
+    const all = el("input", { type: "checkbox" });
+    all.checked = checked;
+    const boxes = [];
+    lists.appendChild(el("div", { class: "review-head" }, [el("label", {}, [all, el("span", { text: `${title} (${items.length})` })])]));
+    if (note) lists.appendChild(el("p", { class: "muted", text: note }));
+    const list = el("div", { class: "review-list" });
+    let lastCamp = null;
+    items.forEach((item) => {
+      const camp = `${item.camp} \u00b7 ${campTitle(item)}`;
+      if (camp !== lastCamp) list.appendChild(el("div", { class: "camp-review-camp", text: camp }));
+      lastCamp = camp;
+      const box = el("input", { type: "checkbox" });
+      box.checked = checked;
+      box.addEventListener("change", () => { all.checked = boxes.every((b) => b.checked); updateCampReview(); });
+      boxes.push(box);
+      campReview[kind].push({ box, value: item });
+      list.appendChild(el("label", { class: "review-row" }, [box, el("span", { class: "person-name", text: item.name }), el("span", { class: "sessions-cell muted", text: describe(item) })]));
+    });
+    all.addEventListener("change", () => { boxes.forEach((b) => { b.checked = all.checked; }); updateCampReview(); });
+    lists.appendChild(list);
+  };
+  const byCamp = (items) => items.slice().sort((a, b) => (a.start_date || "").localeCompare(b.start_date || "") ||
+    timeSlotSortKey(a.time_slot) - timeSlotSortKey(b.time_slot) || a.camp.localeCompare(b.camp) || a.name.localeCompare(b.name));
+  const contact = (s) => [s.age && `age ${s.age}`, s.parent_name, s.email || "no email", s.phone].filter(Boolean).join(" \u00b7 ");
+  const labels = window.ninjaCamps.FIELD_LABELS;
+  section("add", "New sign-ups", "", byCamp(result.add), true, contact);
+  section("update", "Changes", "Already here, but different in this file.", byCamp(result.update), true,
+    (u) => u.changes.map((c) => `${labels[c.field]}: ${c.from || "(blank)"} \u2192 ${c.to}`).join("; "));
+  section("remove", "Not in this file any more", "Here for a week and time this file covers, but not in it. Tick a child to remove them from that camp.", byCamp(result.missing), false, contact);
+  updateCampReview();
+  document.getElementById("campReviewOverlay").classList.add("open");
+}
+
+function updateCampReview() {
+  const n = (kind) => campReview[kind].filter((x) => x.box.checked).length;
+  const parts = [[n("add"), "add"], [n("update"), "change"], [n("remove"), "remove"]].filter(([count]) => count).map(([count, word]) => `${word} ${count}`);
+  const button = document.getElementById("campReviewSubmit");
+  button.disabled = !parts.length;
+  button.textContent = parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "Nothing to apply";
+}
+
+document.getElementById("campReviewCancel").addEventListener("click", () => document.getElementById("campReviewOverlay").classList.remove("open"));
+document.getElementById("campReviewSubmit").addEventListener("click", async () => {
+  const ticked = (kind) => campReview[kind].filter((x) => x.box.checked).map((x) => x.value);
+  const button = document.getElementById("campReviewSubmit");
+  button.disabled = true;
+  try {
+    const done = await api("/api/camps/import/confirm", { method: "POST", body: JSON.stringify({
+      add: ticked("add"), remove: ticked("remove").map((r) => r.uid),
+      update: ticked("update").map((u) => ({ uid: u.uid, fields: Object.fromEntries(u.changes.map((c) => [c.field, c.to])) })),
+    }) });
+    document.getElementById("campReviewOverlay").classList.remove("open");
+    showBanner("campsBanner", `Camp schedule imported: ${done.added} added, ${done.updated} changed, ${done.removed} removed.`, "success");
+    await loadCamps();
+  } catch (error) {
+    showBanner("campReviewError", error.message, "error");
+    updateCampReview();
+  }
+});
+
+// ---- Email all parents of one camp ----
+
+function setCampTemplate(id) {
+  const t = emailTemplates().find((x) => x.id === id) || emailTemplates()[0];
+  campMail.template = t;
+  document.getElementById("campEmailTemplate").value = t.id;
+  document.getElementById("campEmailSubject").value = t.subject;
+  document.getElementById("campEmailBody").value = t.body;
+}
+
+function openCampEmail(group) {
+  campMail = { group, opened: new Set(), blanks: {}, template: null };
+  hideBanner("campEmailBanner");
+  document.getElementById("campEmailTitle").textContent = `Email all parents: ${group.camp}, ${campTitle(group)}`;
+  const select = document.getElementById("campEmailTemplate");
+  select.innerHTML = "";
+  emailTemplates().filter((t) => t.id !== "missed").forEach((t) => select.appendChild(el("option", { value: t.id, text: t.label })));
+  setCampTemplate(window.ninjaParentEmail.CAMP_ID);
+  document.getElementById("campEmailBlanks").innerHTML = "";
+  renderCampEmail();
+  document.getElementById("campEmailOverlay").classList.add("open");
+}
+
+function campEmailText() {
+  const mail = window.ninjaParentEmail;
+  const text = { subject: document.getElementById("campEmailSubject").value, body: document.getElementById("campEmailBody").value, blanks: {} };
+  mail.findBlanks(text.subject, text.body).forEach((label) => {
+    const raw = campMail.blanks[label.toLowerCase()] || "";
+    text.blanks[label] = emailBlankIsDate(label) ? mail.niceDate(raw) : raw;
+  });
+  return text;
+}
+
+// One box per [square bracket], rebuilt only when the list changes so typing keeps its place.
+function renderCampBlanks(labels) {
+  const box = document.getElementById("campEmailBlanks");
+  document.getElementById("campEmailBlanksField").style.display = labels.length ? "" : "none";
+  if ([...box.querySelectorAll("input")].map((i) => i.dataset.label).join("\n") === labels.join("\n") && box.children.length) return;
+  box.innerHTML = "";
+  labels.forEach((label) => {
+    const input = el("input", { type: emailBlankIsDate(label) ? "date" : "text", "data-label": label, placeholder: label });
+    input.value = campMail.blanks[label.toLowerCase()] || "";
+    input.addEventListener("input", () => { campMail.blanks[label.toLowerCase()] = input.value; renderCampEmail(); });
+    box.appendChild(el("label", { class: "email-blank" }, [el("span", { text: label }), input]));
+  });
+}
+
+function renderCampEmail() {
+  const mail = window.ninjaParentEmail, camps = window.ninjaCamps, { group, opened } = campMail;
+  const text = campEmailText();
+  renderCampBlanks(Object.keys(text.blanks));
+  const choice = savedEmailChoice();
+  const families = camps.campFamilies(group).map((f) => ({ f, message: camps.campEmail(group, f, text) }));
+  const ready = families.filter(({ f, message }) => f.emails.length && !message.missing.length);
+  const left = ready.filter(({ f }) => !opened.has(f.key)).length;
+  const noEmail = families.filter(({ f }) => !f.emails.length).length;
+  const waiting = families.length - ready.length - noEmail;
+  document.getElementById("campEmailSummary").textContent =
+    `${plural(group.kids.length, "child", "children")} in ${plural(families.length, "family", "families")}: ${plural(ready.length, "email")} ready` +
+    ` (each with ${mail.RECORD_BCC} in Bcc for our records)` + (waiting ? `, ${waiting} still missing something` : "") + (noEmail ? `, ${noEmail} with no parent email` : "") + ".";
+  const next = document.getElementById("campEmailNext");
+  next.textContent = left ? `Open next email (${left} left)` : ready.length ? "All ready emails opened" : "No emails ready yet";
+  next.disabled = !left;
+
+  const list = document.getElementById("campEmailList");
+  list.innerHTML = "";
+  families.forEach(({ f, message }) => {
+    const names = f.kids.map((k) => k.name).join(", ");
+    const sent = [...new Set(f.kids.map((k) => linkSentText(k.email_sent)))].filter(Boolean).join(", ");
+    const who = el("div", { class: "all-links-who" }, [
+      el("b", { text: names }),
+      el("div", { class: "muted", text: `${f.parentName ? f.parentName + " \u00b7 " : ""}${f.emails.join(", ") || "no parent email in the file"}` }),
+      el("div", { class: "muted", text: sent ? `Last emailed: ${sent}` : "Not emailed yet" }),
+    ]);
+    if (message.missing.length) who.appendChild(el("div", { class: "email-warning", text: `Still needed: ${message.missing.join(", ")}` }));
+    const actions = el("div", { class: "all-links-actions" });
+    if (!message.missing.length) {
+      if (f.emails.length) {
+        const done = opened.has(f.key);
+        const a = el("a", { class: "btn-primary btn-small camp-email-open" + (done ? " opened" : ""), text: done ? "\u2713 Opened" : "Email",
+          href: mail.composeLink(choice, { to: f.emails, bcc: [mail.RECORD_BCC], subject: message.subject, body: message.body }) });
+        if (choice !== "mailto") { a.target = "_blank"; a.rel = "noopener"; }
+        a.addEventListener("click", async () => {
+          opened.add(f.key);
+          if (choice !== "mailto") copyRecordBcc("campEmailBanner");
+          setTimeout(renderCampEmail, 0);   // redrawn after the click has opened the email
+          try {
+            const { at } = await api("/api/camps/email-sent", { method: "POST", body: JSON.stringify({ uids: f.kids.map((k) => k.uid) }) });
+            f.kids.forEach((k) => { k.email_sent = at; });
+            renderCampEmail();
+          } catch (error) {
+            showBanner("campEmailBanner", "The email opened, but its date could not be saved: " + error.message, "error");
+          }
+        });
+        actions.appendChild(a);
+      }
+      const copy = el("button", { class: "btn-secondary btn-small", type: "button", text: "Copy message" });
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(`${message.subject}\n\n${message.body}`);
+          showBanner("campEmailBanner", `Message for ${names} copied.`, "success");
+        } catch (_) {
+          showBanner("campEmailBanner", "This browser would not copy.", "error");
+        }
+      });
+      actions.appendChild(copy);
+    }
+    list.appendChild(el("div", { class: "all-links-row" + (opened.has(f.key) ? " done" : "") }, [who, actions]));
+  });
+}
+
+["campEmailSubject", "campEmailBody"].forEach((id) => document.getElementById(id).addEventListener("input", renderCampEmail));
+document.getElementById("campEmailTemplate").addEventListener("change", async (e) => {
+  const { subject, body } = campEmailText(), t = campMail.template, id = e.target.value;
+  if ((subject !== t.subject || body !== t.body) && !(await confirmDialog("Replace your message?", "Replace the subject and message with the template you picked?"))) {
+    e.target.value = t.id;
+    return;
+  }
+  setCampTemplate(id);
+  renderCampEmail();
+});
+document.getElementById("campEmailNext").addEventListener("click", () => {
+  const link = document.querySelector("#campEmailList .camp-email-open:not(.opened)");
+  if (link) link.click();
+});
+document.getElementById("campEmailClose").addEventListener("click", () => {
+  document.getElementById("campEmailOverlay").classList.remove("open");
+  renderCamps(); // the new "last emailed" dates
+});
+
+// ================================================================
 // INIT
 // ================================================================
 
@@ -5232,7 +5603,7 @@ window.ninjaApplyRole = function () {
   if (!admin) { leadsView = "upcoming"; leadsDuplicatesOnly = false; applyLeadsView(); }
   document.querySelectorAll("#settingsFields textarea").forEach((t) => { t.readOnly = !admin; });
   document.querySelectorAll("#templateList input, #templateList textarea, #missedTextSetting").forEach((t) => { t.readOnly = !admin; });
-  if (!admin && document.querySelector('.tab-btn[data-group="admin"].active')) showPage("ninjas");
+  if (!admin && document.querySelector('.tab-btn[data-group="admin"].active, .tab-btn[data-group="camps"].active')) showPage("ninjas");
 };
 window.ninjaApplyRole();
 

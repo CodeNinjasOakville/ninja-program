@@ -163,6 +163,27 @@ CREATE TABLE IF NOT EXISTS lead_messages (
     email_message_id TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Camps (admins only): one row per child per camp session, imported from the camp schedule
+-- (js/lib/camps.js). class_code is the Tinkercad class code, the same on every row of a camp;
+-- nickname is the child's own Tinkercad nickname. email_sent = when their parent's email was last opened.
+CREATE TABLE IF NOT EXISTS camp_signups (
+    uid TEXT PRIMARY KEY,
+    camp TEXT NOT NULL,
+    start_date TEXT,
+    end_date TEXT,
+    time_slot TEXT,
+    name TEXT NOT NULL,
+    parent_name TEXT,
+    age TEXT,
+    email TEXT,
+    phone TEXT,
+    comments TEXT,
+    class_code TEXT,
+    nickname TEXT,
+    email_sent TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `;
 
 // Starter dropdown values (editable from the Settings tab).
@@ -372,7 +393,7 @@ export function describeImportable(bytes) {
   try {
     const res = probe.exec("SELECT name FROM sqlite_master WHERE type='table'");
     const tables = res.length ? res[0].values.map((v) => v[0]) : [];
-    const known = ["leads", "belt_entries", "active_ninjas", "jr_notes", "jr_skills", "print_queue", "receipts", "settings", "ninjas", "families"].filter((t) => tables.includes(t));
+    const known = ["leads", "belt_entries", "active_ninjas", "jr_notes", "jr_skills", "print_queue", "receipts", "settings", "ninjas", "families", "camp_signups"].filter((t) => tables.includes(t));
     if (!known.length) return { ok: false, reason: "That database doesn't look like a Ninja Program database." };
     return { ok: true, tables: known };
   } catch (error) {
@@ -397,6 +418,7 @@ export const SYNC_TABLES = {
   jr_skills: { pk: "id" },
   print_queue: { pk: "id" },
   lead_messages: { pk: "id" },
+  camp_signups: { pk: "uid" },
   settings: { pk: "key" },
 };
 
