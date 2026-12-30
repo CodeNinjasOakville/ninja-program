@@ -84,7 +84,7 @@ async function main() {
     notice = "";
     showMessage("Loading the team's data...");
     openEmptyForSync();
-    const sync = new Sync(client, { intervalMs: Math.max(1000, Number(prefs.get("pollMs", 15000)) || 15000) });
+    const sync = new Sync(client, { intervalMs: Math.max(1000, Number(prefs.get("pollMs", 15000)) || 15000), hidden: () => document.hidden });
     try {
       await sync.start();
       return begin(client, sync, store, updater, kept);

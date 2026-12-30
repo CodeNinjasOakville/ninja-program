@@ -6,7 +6,7 @@ This guide explains every page and button in the Ninja Program. Inside the app, 
 
 ### What the Ninja Program is
 
-The Ninja Program keeps everything about our Ninjas, their families, belts, rewards, 3D prints and leads in one place. The whole team shares the same data: a change you make shows up on a teammate's screen within about 15 seconds.
+The Ninja Program keeps everything about our Ninjas, their families, belts, rewards, 3D prints and leads in one place. The whole team shares the same data: a change you make shows up on a teammate's screen within about 15 seconds. A tab you can't see (behind another tab, or minimized) waits, and catches up as soon as you go back to it.
 
 The top bar has these pages:
 

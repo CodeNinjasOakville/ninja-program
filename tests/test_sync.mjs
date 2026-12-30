@@ -212,6 +212,28 @@ await api(A, "DELETE", `/api/leads/${carl}`); await api(B, "PUT", `/api/leads/${
 await sync(A); await sync(B); await sync(A); await sync(B);
 check("delete wins over a simultaneous edit and everyone agrees", (as(A), !conn.get("SELECT 1 x FROM leads WHERE id=?", [carl])) && (as(B), !conn.get("SELECT 1 x FROM leads WHERE id=?", [carl])));
 
+// ---- a hidden tab only checks that the account isn't locked
+let hidden = true;
+A.sync.hidden = () => hidden;
+const tick = async () => { as(A); mock.stats.log.length = 0; await A.sync._tick(); return mock.stats.log; };
+await sync(A);
+await api(B, "POST", "/api/leads", { ninja_name: "While Hidden" }); await sync(B);
+const quiet = [...await tick()];
+check("a hidden tab asks only for its account", quiet.length === 1 && /my_profile/.test(quiet[0]), quiet);
+hidden = false; await tick();
+check("...and catches up when it is seen again", !!conn.get("SELECT 1 x FROM leads WHERE ninja_name='While Hidden'"));
+hidden = true;
+await api(A, "POST", "/api/leads", { ninja_name: "Hidden Unsent" });
+mock.stats.failNext = 1; await sync(A);
+check("...the unsent change is waiting", A.sync.state === "error");
+await tick();
+check("a hidden tab still sends what wasn't saved", A.sync.state === "synced" && mock.tables.leads.some((r) => r.ninja_name === "Hidden Unsent"));
+const L = person("b@example.com", "passw0rd-long-2"); await L.ready(); await startAs(L);
+let lockedOut = 0; L.sync.hidden = () => true; L.sync.onLocked(() => { lockedOut++; });
+mock.setLocked("b@example.com", true); await L.sync._tick(); mock.setLocked("b@example.com", false);
+check("locking still stops a hidden tab", lockedOut === 1 && L.sync._stopped);
+await sync(B);
+
 // ---- password change + sign out
 await A.client.changePassword("brand-new-long-pass-1");
 check("password can be changed", mock.users["a@example.com"] === "brand-new-long-pass-1");

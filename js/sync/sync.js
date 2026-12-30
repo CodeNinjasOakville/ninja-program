@@ -9,6 +9,8 @@
 //    times (`seen` remembers which versions we have), so nothing is downloaded twice.
 //  * A 3D print's model file ("late" in SYNC_TABLES) is not downloaded until someone opens it, and is
 //    sent only when it is new.
+//  * In a tab nobody can see (`hidden`) that stops once everything is saved; only "am I locked?" is still
+//    asked. js/main.js syncs at once when the tab comes back into view.
 //  * If two people edit the SAME row at the same moment, the last one saved wins for that row.
 //    Different rows never conflict.
 //  * Each round also asks "am I an admin, am I locked?" (my_profile in supabase/schema.sql).
@@ -56,11 +58,12 @@ export function lockedError() {
 }
 
 export class Sync {
-  constructor(client, { intervalMs = 15000, debounceMs = 400, now = () => Date.now() } = {}) {
+  constructor(client, { intervalMs = 15000, debounceMs = 400, now = () => Date.now(), hidden = () => false } = {}) {
     this.client = client;
     this.intervalMs = intervalMs;
     this.debounceMs = debounceMs;
     this.now = now;
+    this.hidden = hidden;       // () => true while nobody can see this tab
     this.known = {};            // table -> Map(key -> json as last agreed with the server)
     for (const t of Object.keys(SYNC_TABLES)) this.known[t] = new Map();
     this.seen = {};             // table -> Map(key -> updated_at of the version we already downloaded)
@@ -114,7 +117,21 @@ export class Sync {
     seedDefaultSettings();      // brand-new shared database: add the starter dropdown lists (no-op otherwise)
     takeDirty();
     await this.syncNow();
-    this._poll = setInterval(() => this.syncNow(), this.intervalMs);
+    this._poll = setInterval(() => this._tick(), this.intervalMs);
+  }
+
+  // One regular round. Hidden with nothing left to send: only check that the account isn't locked.
+  _tick() {
+    if (!this.hidden() || this.unsynced) return this.syncNow();
+    this._chain = this._chain.then(() => (this._stopped ? null : this._checkProfile())).catch((error) => {
+      if (error.code === "LOCKED") this._lockedOut(error);   // anything else: the next full round deals with it
+    });
+    return this._chain;
+  }
+
+  _lockedOut(error) {
+    this.stop();
+    this._lockedListeners.forEach((fn) => fn(error));
   }
 
   stop() {
@@ -149,7 +166,7 @@ export class Sync {
       this._set("synced");
     } catch (error) {
       const why = explainSchemaError(error);
-      if (why.code === "LOCKED") { this.stop(); this._lockedListeners.forEach((fn) => fn(why)); }
+      if (why.code === "LOCKED") this._lockedOut(why);
       this._set("error", why);
       if (initial) throw why;
     } finally {
