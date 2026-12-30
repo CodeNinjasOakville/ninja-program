@@ -1,14 +1,16 @@
 // Team sync: two "people" share one (mock) Supabase. Checks logins, saving, receiving, conflicts, deletes, offline.
 import { check, finish } from "./helpers.mjs";
-import { openEmptyForSync, detachDatabase, attachDatabase, conn, takeDirty } from "../js/core/db.js";
+import { openEmptyForSync, openDatabase, closeDatabase, exportDatabaseWith, detachDatabase, attachDatabase, conn, takeDirty } from "../js/core/db.js";
 import { handleRequest, onDataChanged } from "../js/api/index.js";
+import { setPrintFileSource } from "../js/api/prints.js";
 import { Sync } from "../js/sync/sync.js";
 import { SupabaseClient, memoryStore } from "../js/sync/supabase.js";
 import { createMockSupabase } from "./mock_supabase.mjs";
 
 const mock = createMockSupabase({ tokenSeconds: 3600 });
 let fakeNow = Date.parse("2026-10-09T12:00:00Z");
-const makeClient = () => new SupabaseClient({ url: mock.url, anonKey: "anon", fetchFn: mock.fetch, store: memoryStore(), now: () => fakeNow });
+const sentBodies = [];
+const makeClient = () => new SupabaseClient({ url: mock.url, anonKey: "anon", fetchFn: (url, init) => { if (init && init.body) sentBodies.push(init.body); return mock.fetch(url, init); }, store: memoryStore(), now: () => fakeNow });
 
 // Each person = own local copy + own Sync. `as(p)` makes that person's copy the open one.
 let current = null;
@@ -122,10 +124,41 @@ const modelFile = Buffer.from("solid cube\nendsolid cube\n").toString("base64");
 await api(A, "POST", "/api/prints", { name: "Zed", description: "Cube", promised_date: "2026-10-01", file: { name: "cube.stl", data: modelFile } });
 await sync(A); await sync(B);
 const zedPrint = (as(B), conn.get("SELECT * FROM print_queue WHERE name='Zed'"));
-check("a queued print and its file reach the other person", zedPrint && zedPrint.file_data === modelFile && zedPrint.file_name === "cube.stl", zedPrint);
+check("a queued print reaches the other person without its file", zedPrint && zedPrint.file_data === null && zedPrint.file_name === "cube.stl", zedPrint);
+check("...the server has the file, and the sender let go of theirs", mock.tables.print_queue[0].file_data === modelFile &&
+  (as(A), conn.get("SELECT file_data FROM print_queue WHERE name='Zed'").file_data === null));
+setPrintFileSource((id) => current.sync.fetchLate("print_queue", id));
+check("...and it is downloaded when opened", (await api(B, "GET", `/api/prints/${zedPrint.id}/file`)).file_data === modelFile);
+check("...and is in a full copy of the data", await (async () => {
+  as(B); const bytes = exportDatabaseWith(await B.sync.fetchAllLate());
+  const mine = detachDatabase(); openDatabase(bytes);
+  const copy = conn.get("SELECT file_data FROM print_queue WHERE name='Zed'").file_data; closeDatabase(); attachDatabase(mine);
+  return copy === modelFile && conn.get("SELECT file_data FROM print_queue WHERE name='Zed'").file_data === null;
+})());
+sentBodies.length = 0;
 await api(B, "POST", `/api/prints/${zedPrint.id}/printed`, { printed_date: "2026-10-09" });
 await sync(B); await sync(A);
+check("an edit doesn't send or lose the file", mock.tables.print_queue[0].file_data === modelFile && !sentBodies.some((b) => b.includes(modelFile)), sentBodies);
 check("marked printed reaches the first person", (as(A), conn.get("SELECT printed_date FROM print_queue WHERE name='Zed'").printed_date === "2026-10-09"));
+
+const newFile = Buffer.from("solid ball\nendsolid ball\n").toString("base64");
+await api(A, "PUT", `/api/prints/${zedPrint.id}`, { description: "Ball", file: { name: "ball.stl", data: newFile } });
+check("a replaced file counts as not sent yet", (as(A), A.sync.hasUnsentChanges()));
+check("...and can be opened before it is sent", (await api(A, "GET", `/api/prints/${zedPrint.id}/file`)).file_data === newFile);
+await sync(A); await sync(B);
+check("a replaced file reaches the server and the other person", !A.sync.hasUnsentChanges() && mock.tables.print_queue[0].file_data === newFile &&
+  (await api(B, "GET", `/api/prints/${zedPrint.id}/file`)).file_data === newFile);
+await api(B, "PUT", `/api/prints/${zedPrint.id}`, { description: "Ball", remove_file: true });
+await sync(B); await sync(A);
+check("a removed file is gone for everyone", !mock.tables.print_queue[0].file_data && !B.sync.hasUnsentChanges() &&
+  await api(A, "GET", `/api/prints/${zedPrint.id}/file`).then(() => false, (e) => /no file/.test(e.message)));
+
+// ---- nothing is downloaded twice
+await sync(A); await sync(A);
+mock.stats.log.length = 0;
+await sync(A);
+check("an idle sync only lists what is new, and downloads no rows again", mock.stats.log.length > 0 &&
+  mock.stats.log.every((l) => /my_profile/.test(l) || /select=\w+(,|%2C)updated_at&/.test(l)), mock.stats.log);
 
 // ---- Ninja records: two people add the same child at the same moment -> one shared record
 await api(A, "POST", "/api/active-ninjas", { name: "Twin Test", day: "Friday", time_slot: "4 PM" });

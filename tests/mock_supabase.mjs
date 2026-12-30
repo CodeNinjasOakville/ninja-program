@@ -185,7 +185,8 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
       const order = (u.searchParams.get("order") || "").split(",").filter(Boolean);
       res.sort((a, b) => { for (const o of order) { const [c, dir] = o.split("."); const s = dir === "desc" ? -1 : 1; if (a[c] < b[c]) return -s; if (a[c] > b[c]) return s; } return 0; });
       const off = Number(u.searchParams.get("offset") || 0), lim = Math.min(Number(u.searchParams.get("limit") || 1000), 1000);
-      return respond(200, res.slice(off, off + lim).map((r) => ({ ...r })));
+      const sel = u.searchParams.get("select") || "*";
+      return respond(200, res.slice(off, off + lim).map((r) => (sel === "*" ? { ...r } : Object.fromEntries(sel.split(",").map((c) => [c, r[c]])))));
     }
     if (method === "POST") {
       const list = Array.isArray(body) ? body : [body];

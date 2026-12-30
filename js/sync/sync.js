@@ -5,7 +5,10 @@
 //  * After any change, the difference between the local copy and what the server last told us
 //    is sent to the server (new rows, edited rows, deleted rows).
 //  * Every ~15 seconds (and whenever the tab comes back into view) we ask the server for rows
-//    changed by other people and fold them into the local copy.
+//    changed by other people and fold them into the local copy. It first asks only for their ids and
+//    times (`seen` remembers which versions we have), so nothing is downloaded twice.
+//  * A 3D print's model file ("late" in SYNC_TABLES) is not downloaded until someone opens it, and is
+//    sent only when it is new.
 //  * If two people edit the SAME row at the same moment, the last one saved wins for that row.
 //    Different rows never conflict.
 //  * Each round also asks "am I an admin, am I locked?" (my_profile in supabase/schema.sql).
@@ -19,6 +22,7 @@ import { setProfile } from "../core/role.js";
 const OVERLAP_MS = 120000;   // re-ask for the last 2 minutes each time, in case a change committed late
 const PAGE = 1000;
 const CHUNK = 400;
+const FETCH_CHUNK = 100;     // rows asked for by id in one request (keeps the address short)
 // Regular accounts may see only some of these rows (upcoming GBS; no messages or camps), and which ones changes
 // without the row changing: a GBS passes, or a lead is deleted or given another date. So for them
 // the whole (short) list is fetched every round and rows no longer in it are dropped here.
@@ -59,6 +63,8 @@ export class Sync {
     this.now = now;
     this.known = {};            // table -> Map(key -> json as last agreed with the server)
     for (const t of Object.keys(SYNC_TABLES)) this.known[t] = new Map();
+    this.seen = {};             // table -> Map(key -> updated_at of the version we already downloaded)
+    for (const t of Object.keys(SYNC_TABLES)) this.seen[t] = new Map();
     this.since = null;          // ISO time of the newest change we have seen
     this.state = "idle";        // idle | syncing | synced | error
     this.lastError = null;
@@ -188,8 +194,8 @@ export class Sync {
   // Put the server's copy of one row back here (or remove it here if the server has none).
   async _restoreFromServer(table, key, error) {
     const { pk } = SYNC_TABLES[table];
-    const cols = tableColumns(table);
-    const found = await this.client.rest(`${table}?select=*&${pk}=eq.${encodeURIComponent(key)}`);
+    const cols = this._cols(table);
+    const found = await this.client.rest(`${table}?select=${this._select(table)}&${pk}=eq.${encodeURIComponent(key)}`);
     const r = Array.isArray(found) ? found[0] : null;
     if (!r || r.deleted) {
       conn.run(`DELETE FROM ${table} WHERE ${pk} = ?`, [key]);
@@ -202,12 +208,42 @@ export class Sync {
   }
 
   // ------------------------------------------------------------------ local view
+  // The columns kept in step (all but the "late" one).
+  _cols(table) { return tableColumns(table).filter((c) => c !== SYNC_TABLES[table].late); }
+  _select(table) { return SYNC_TABLES[table].late ? [...this._cols(table), "updated_at", "deleted"].join(",") : "*"; }
+
   _snapshot(table) {
-    const { pk } = SYNC_TABLES[table];
-    const cols = tableColumns(table);
+    const { pk, late } = SYNC_TABLES[table];
+    const cols = this._cols(table);
     const map = new Map();
-    for (const row of conn.all(`SELECT ${cols.join(",")} FROM ${table}`)) map.set(row[pk], { row, json: jsonOf(cols, row) });
+    for (const row of conn.all(`SELECT ${[...cols, ...(late ? [late] : [])].join(",")} FROM ${table}`)) {
+      // A late value waiting to be sent makes the row count as changed.
+      map.set(row[pk], { row, json: jsonOf(cols, row) + (late && row[late] !== null ? " + " + late : "") });
+    }
     return { cols, map };
+  }
+
+  // The server has this row's late value now: no need to keep it here (unless it was replaced meanwhile).
+  _dropSentLate(table, id, value) {
+    const { late } = SYNC_TABLES[table];
+    if (late && value !== null && value !== undefined) conn.run(`UPDATE ${table} SET ${late} = NULL WHERE id = ? AND ${late} = ?`, [id, value]);
+  }
+
+  /** The late value of one row (a print's model file) from the server, or null. */
+  async fetchLate(table, id) {
+    const { late } = SYNC_TABLES[table];
+    const found = await this.client.rest(`${table}?select=${late}&id=eq.${encodeURIComponent(id)}`);
+    return (Array.isArray(found) && found[0] && found[0][late]) || null;
+  }
+
+  /** Every print's model file that is not here, for a full copy of the data: [{table, id, column, value}]. */
+  async fetchAllLate() {
+    const out = [];
+    for (const { id } of conn.all("SELECT id FROM print_queue WHERE file_size > 0 AND file_data IS NULL")) {
+      const value = await this.fetchLate("print_queue", id);
+      if (value) out.push({ table: "print_queue", id, column: "file_data", value });
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ sending
@@ -229,7 +265,7 @@ export class Sync {
           method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
           body: part.map((e) => ({ key: e.row.key, value: e.row.value })),
         });
-        part.forEach((e) => known.set(e.row.key, e.json));
+        part.forEach((e) => { known.set(e.row.key, e.json); this.seen.settings.delete(e.row.key); });
       }, (e, error) => this._restoreFromServer("settings", e.row.key, error));
     }
     void cols;
@@ -248,7 +284,8 @@ export class Sync {
           method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
           body: part.map((e) => ({ ...e.row, deleted: false })),
         });
-        part.forEach((e) => known.set(e.row.uid, e.json));
+        // Look at the server's version again next time: it may have kept some of its own values.
+        part.forEach((e) => { known.set(e.row.uid, e.json); this.seen[table].delete(e.row.uid); });
       }, (e, error) => this._restoreFromServer(table, e.row.uid, error));
     }
     for (let i = 0; i < deletes.length; i += CHUNK) {
@@ -256,12 +293,13 @@ export class Sync {
         await this.client.rest(`${table}?uid=in.(${part.map(encodeURIComponent).join(",")})`, {
           method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true },
         });
-        part.forEach((uid) => known.delete(uid));
+        part.forEach((uid) => { known.delete(uid); this.seen[table].delete(uid); });   // still there? then fetch it again
       }, (uid, error) => this._restoreFromServer(table, uid, error));
     }
   }
 
   async _pushTable(table) {
+    const { late } = SYNC_TABLES[table];
     const { cols, map } = this._snapshot(table);
     const known = this.known[table];
     const inserts = [], updates = [], deletes = [];
@@ -283,6 +321,7 @@ export class Sync {
         part.forEach((e, n) => {
           const row = { ...e.row, id: sent[n].id };
           known.set(sent[n].id, jsonOf(cols, row));
+          this._dropSentLate(table, row.id, row[late]);
         });
         takeDirty();
       }, async (e, error) => {
@@ -294,31 +333,42 @@ export class Sync {
     for (const e of updates) {
       await this._send([e], async () => {
         const { id, ...rest } = e.row;
+        if (late && rest[late] === null) delete rest[late];      // unchanged: leave the server's alone
         await this.client.rest(`${table}?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: rest });
-        known.set(id, e.json);
+        known.set(id, jsonOf(cols, e.row));
+        this.seen[table].delete(id);
+        if (late && late in rest) { this._dropSentLate(table, id, rest[late]); takeDirty(); }
       }, (x, error) => this._restoreFromServer(table, x.row.id, error));
     }
     for (let i = 0; i < deletes.length; i += CHUNK) {
       await this._send(deletes.slice(i, i + CHUNK), async (part) => {
         await this.client.rest(`${table}?id=in.(${part.join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: { deleted: true } });
-        part.forEach((id) => known.delete(id));
+        part.forEach((id) => { known.delete(id); this.seen[table].delete(id); });
       }, (id, error) => this._restoreFromServer(table, id, error));
     }
   }
 
   // ------------------------------------------------------------------ receiving
+  // { listed: every row that matches (at least its key + updated_at), rows: the ones we don't have yet, in full }
   async _fetchAll(table, whole = false) {
     const { pk } = SYNC_TABLES[table];
+    const select = this._select(table), seen = this.seen[table];
     const filter = this.since && !whole
       ? `&updated_at=gte.${encodeURIComponent(this.since)}`
       : (table === "settings" ? "" : "&deleted=eq.false");
-    const rows = [];
+    const listed = [];
     for (let offset = 0; ; offset += PAGE) {
-      const page = await this.client.rest(`${table}?select=*&order=updated_at.asc,${pk}.asc&limit=${PAGE}&offset=${offset}${filter}`);
-      rows.push(...page);
+      const page = await this.client.rest(`${table}?select=${this.since ? pk + ",updated_at" : select}&order=updated_at.asc,${pk}.asc&limit=${PAGE}&offset=${offset}${filter}`);
+      listed.push(...page);
       if (page.length < PAGE) break;
     }
-    return rows;
+    if (!this.since) return { listed, rows: listed };
+    const wanted = listed.filter((r) => seen.get(r[pk]) !== r.updated_at).map((r) => r[pk]);
+    const rows = [];
+    for (let i = 0; i < wanted.length; i += FETCH_CHUNK) {
+      rows.push(...await this.client.rest(`${table}?select=${select}&${pk}=in.(${wanted.slice(i, i + FETCH_CHUNK).map(encodeURIComponent).join(",")})`));
+    }
+    return { listed, rows };
   }
 
   async _pull() {
@@ -331,10 +381,12 @@ export class Sync {
     // From here on there are no awaits: nothing can change underneath us while we merge.
     let newest = 0, changes = 0;
     for (const table of Object.keys(SYNC_TABLES)) {
-      if (whole.includes(table)) changes += this._dropUnseen(table, fetched[table]);
-      changes += this._merge(table, fetched[table]);
+      const { listed, rows } = fetched[table], { pk } = SYNC_TABLES[table];
+      if (whole.includes(table)) changes += this._dropUnseen(table, listed);
+      changes += this._merge(table, rows);
+      for (const r of rows) this.seen[table].set(r[pk], r.updated_at);
       if (whole.includes(table) && !firstTime) continue;   // old rows: they say nothing about "newest change"
-      for (const r of fetched[table]) newest = Math.max(newest, Date.parse(r.updated_at) || 0);
+      for (const r of listed) newest = Math.max(newest, Date.parse(r.updated_at) || 0);
     }
     if (newest) this.since = new Date(Math.max(newest - OVERLAP_MS, 0)).toISOString();
     else if (!this.since) this.since = new Date(this.now() - OVERLAP_MS).toISOString();
@@ -353,6 +405,7 @@ export class Sync {
       if (seen.has(key)) continue;
       conn.run(`DELETE FROM ${table} WHERE ${pk} = ?`, [key]);
       this.known[table].delete(key);
+      this.seen[table].delete(key);
       gone++;
     }
     return gone;

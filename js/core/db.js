@@ -362,6 +362,17 @@ export function exportDatabase() {
   return database.export();
 }
 
+/** The database image with some values filled in ([{table, id, column, value}]); the open copy is not changed. */
+export function exportDatabaseWith(values) {
+  const copy = new SQL.Database(database.export());
+  try {
+    for (const v of values) copy.run(`UPDATE ${v.table} SET ${v.column} = ? WHERE id = ?`, [v.value, v.id]);
+    return copy.export();
+  } finally {
+    copy.close();
+  }
+}
+
 export function closeDatabase() {
   if (database) {
     try { database.close(); } catch (_) { /* already closed */ }
@@ -416,7 +427,9 @@ export const SYNC_TABLES = {
   active_ninjas: { pk: "id" },
   jr_notes: { pk: "id" },
   jr_skills: { pk: "id" },
-  print_queue: { pk: "id" },
+  // late: not downloaded with the rest of the row (it can be 2 MB). It is only filled in here while a
+  // new file waits to be sent ("" = the file was removed); otherwise ask Sync.fetchLate for it.
+  print_queue: { pk: "id", late: "file_data" },
   lead_messages: { pk: "id" },
   camp_signups: { pk: "uid" },
   settings: { pk: "key" },

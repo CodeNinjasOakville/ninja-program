@@ -398,7 +398,7 @@ Old "Large Coin" and "Small Coin" rows from before Ninja Bucks became one number
 - **✔ Printed** — pick the date and press **Mark printed**. It moves to **To hand out**. This does not change the prints owed.
 - **✓ Given** — once the Ninja has it. If they are owed a print, a "3D Print" is recorded under Rewards given; the confirm window tells you.
 - Mistake? **↩ Back to queue** (on To hand out) or **↩ Not given yet** (on Handed out) undoes it.
-- ✎ edits a print; ⬇ downloads its model file; ✖ deletes it.
+- ✎ edits a print; ⬇ downloads its model file (this needs the internet); ✖ deletes it.
 
 ### Selling 3D prints nobody collected
 
@@ -640,7 +640,7 @@ In the Activity log, a **Deleted** line has a **↩ Restore** button. Press it t
 
 ### Whole database: download or replace
 
-- **Download a copy of all data (.db)...** saves a snapshot of everything. The file is NOT encrypted: store it carefully and delete it when done.
+- **Download a copy of all data (.db)...** saves a snapshot of everything, including the model files of 3D prints. The file is NOT encrypted: store it carefully and delete it when done.
 - **Replace ALL team data with an old ninja_system.db...** replaces everyone's data with an old file (type REPLACE to confirm); download a copy first.
 
 ## Help page

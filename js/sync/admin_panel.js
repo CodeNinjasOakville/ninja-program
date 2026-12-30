@@ -5,7 +5,7 @@
 
 import { h, downloadBlob, readFileBytes, fileDate, formatWhen } from "../core/dom.js";
 import { askDialog } from "../core/dialog.js";
-import { exportDatabase, describeImportable, replaceFromLegacy } from "../core/db.js";
+import { exportDatabaseWith, describeImportable, replaceFromLegacy } from "../core/db.js";
 import { isAdmin } from "../core/role.js";
 import { ACTION_NAMES, SHEET_NAMES, canRestore, describeChange, loadActivity, loadTeam, restoreRow, setMember } from "./admin_data.js";
 
@@ -169,7 +169,9 @@ export function initAdminPanel({ client, sync, refreshApp }) {
     });
     if (!ok) return;
     await sync.syncNow();
-    downloadBlob(new Blob([exportDatabase()], { type: "application/vnd.sqlite3" }), `ninja_system_export_${fileDate()}.db`);
+    say("Collecting the 3D print files...");
+    const files = await sync.fetchAllLate();
+    downloadBlob(new Blob([exportDatabaseWith(files)], { type: "application/vnd.sqlite3" }), `ninja_system_export_${fileDate()}.db`);
     say("Copy downloaded. This is a snapshot of what the team has right now.");
   });
 

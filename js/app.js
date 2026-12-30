@@ -4589,7 +4589,11 @@ function printModelCell(print, bannerId) {
   }
   if (print.has_file) {
     const btn = el("button", { class: "link-btn", type: "button", title: "Save the model file", text: `⬇ ${print.file_name} (${printSizeText(print.file_size || 0)})` });
-    btn.addEventListener("click", () => downloadPrintFile(print, bannerId));
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;   // it comes from the server, so it can take a moment
+      await downloadPrintFile(print, bannerId);
+      btn.disabled = false;
+    });
     cell.appendChild(btn);
   }
   if (!cell.childNodes.length) cell.appendChild(el("span", { class: "muted", text: "No link or file yet" }));

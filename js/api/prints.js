@@ -30,6 +30,12 @@ import {
 const LIST_COLUMNS = "id, name, ninja_uid, description, model_link, file_name, file_type, file_size, promised_date, printed_date, given_date, " +
   "sale_price, sale_date, sold_to, sold_to_uid, created_at";
 
+const HAS_FILE = "(COALESCE(file_size, 0) > 0) AS has_file";
+
+// A file already sent to the team is not kept in this browser: js/main.js says how to get it (async (id) => base64 or null).
+let fetchFile = async () => null;
+export function setPrintFileSource(fn) { fetchFile = fn; }
+
 const saleDays = () => saleDaysFrom(getSetting(SALE_DAYS_SETTING, null));
 const isForSale = (r) => !!(r.printed_date && !r.given_date && r.sale_price);
 
@@ -47,7 +53,7 @@ function printsOwedByName() {
  * to_give rows have can_sell: waited long enough for an admin to put them up for sale.
  */
 export function listPrints() {
-  const rows = conn.all(`SELECT ${LIST_COLUMNS}, (file_data IS NOT NULL AND file_data <> '') AS has_file FROM print_queue`);
+  const rows = conn.all(`SELECT ${LIST_COLUMNS}, ${HAS_FILE} FROM print_queue`);
   const today = todayISO();
   const queued = rows.filter((r) => !r.printed_date).sort(queueOrder);
   const toGive = rows.filter((r) => r.printed_date && !r.given_date && !isForSale(r)).sort((a, b) => printedOrder(b, a));
@@ -123,7 +129,7 @@ function cleanPrice(value) {
 }
 
 const getPrint = (id) => {
-  const row = conn.get(`SELECT ${LIST_COLUMNS}, (file_data IS NOT NULL AND file_data <> '') AS has_file FROM print_queue WHERE id = ?`, [id]);
+  const row = conn.get(`SELECT ${LIST_COLUMNS}, ${HAS_FILE} FROM print_queue WHERE id = ?`, [id]);
   if (!row) throw new ApiError("That print is no longer in the list.", 404);
   return row;
 };
@@ -146,10 +152,12 @@ route("GET", "/api/prints/ninjas", () => {
 });
 
 // One print's file:{file_name, file_type, file_data (base64)}
-route("GET", "/api/prints/:id/file", ({ params }) => {
-  const row = conn.get("SELECT file_name, file_type, file_data FROM print_queue WHERE id = ?", [params.id]);
-  if (!row || !row.file_data) throw new ApiError("That print has no file.", 404);
-  return { file_name: cleanFileName(row.file_name), file_type: row.file_type || "", file_data: row.file_data };
+route("GET", "/api/prints/:id/file", async ({ params }) => {
+  const row = conn.get("SELECT file_name, file_type, file_size, file_data FROM print_queue WHERE id = ?", [params.id]);
+  if (!row || !row.file_size) throw new ApiError("That print has no file.", 404);
+  const data = row.file_data || await fetchFile(params.id);
+  if (!data) throw new ApiError("That file could not be found. It may have just been removed or replaced: refresh and try again.", 404);
+  return { file_name: cleanFileName(row.file_name), file_type: row.file_type || "", file_data: data };
 });
 
 // Body: {name, description, model_link, promised_date (default today), file: {name, type, data (base64)}}

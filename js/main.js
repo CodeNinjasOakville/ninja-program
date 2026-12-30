@@ -15,6 +15,7 @@ import { openEmptyForSync } from "./core/db.js";
 import { startAutoLock } from "./core/autolock.js";
 import { startUpdater, takeKept } from "./core/updater.js";
 import { handleRequest, onDataChanged } from "./api/index.js";
+import { setPrintFileSource } from "./api/prints.js";
 import { SupabaseClient, switchableStore } from "./sync/supabase.js";
 import { Sync } from "./sync/sync.js";
 import { showLogin, showChoosePassword, showMessage, hideLogin } from "./sync/login.js";
@@ -106,6 +107,7 @@ async function main() {
 
 async function begin(client, sync, store, updater, kept) {
   onDataChanged(() => sync.request());
+  setPrintFileSource((id) => sync.fetchLate("print_queue", id));   // model files are downloaded when opened
   window.ninjaApi = (method, path, body, file) => handleRequest(method, path, body, file);
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
   window.ninjaParentEmail = parentEmail; // "Email parents" window on the Ninjas page (js/app.js)
