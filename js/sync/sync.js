@@ -7,7 +7,7 @@
 //  * Every ~15 seconds (and whenever the tab comes back into view) we ask the server for rows
 //    changed by other people and fold them into the local copy. It first asks only for their ids and
 //    times (`seen` remembers which versions we have), so nothing is downloaded twice.
-//  * A 3D print's model file ("late" in SYNC_TABLES) is not downloaded until someone opens it, and is
+//  * A 3D print's model file or a camp material's file ("late" in SYNC_TABLES) is not downloaded until someone opens it, and is
 //    sent only when it is new.
 //  * In a tab nobody can see (`hidden`) that stops once everything is saved; only "am I locked?" is still
 //    asked. js/main.js syncs at once when the tab comes back into view.
@@ -28,7 +28,7 @@ const FETCH_CHUNK = 100;     // rows asked for by id in one request (keeps the a
 // Regular accounts may see only some of these rows (upcoming GBS; no messages or camps), and which ones changes
 // without the row changing: a GBS passes, or a lead is deleted or given another date. So for them
 // the whole (short) list is fetched every round and rows no longer in it are dropped here.
-const LIMITED_TABLES = ["leads", "lead_messages", "camp_signups"];
+const LIMITED_TABLES = ["leads", "lead_messages", "camp_signups", "camp_materials"];
 
 // The website was updated but the shared database wasn't (supabase/schema.sql not run yet):
 // say exactly that instead of "not found".
@@ -242,23 +242,26 @@ export class Sync {
 
   // The server has this row's late value now: no need to keep it here (unless it was replaced meanwhile).
   _dropSentLate(table, id, value) {
-    const { late } = SYNC_TABLES[table];
-    if (late && value !== null && value !== undefined) conn.run(`UPDATE ${table} SET ${late} = NULL WHERE id = ? AND ${late} = ?`, [id, value]);
+    const { late, pk } = SYNC_TABLES[table];
+    if (late && value !== null && value !== undefined) conn.run(`UPDATE ${table} SET ${late} = NULL WHERE ${pk} = ? AND ${late} = ?`, [id, value]);
   }
 
-  /** The late value of one row (a print's model file) from the server, or null. */
+  /** The late value of one row (a print's model file, a camp material's file) from the server, or null. */
   async fetchLate(table, id) {
-    const { late } = SYNC_TABLES[table];
-    const found = await this.client.rest(`${table}?select=${late}&id=eq.${encodeURIComponent(id)}`);
+    const { late, pk } = SYNC_TABLES[table];
+    const found = await this.client.rest(`${table}?select=${late}&${pk}=eq.${encodeURIComponent(id)}`);
     return (Array.isArray(found) && found[0] && found[0][late]) || null;
   }
 
-  /** Every print's model file that is not here, for a full copy of the data: [{table, id, column, value}]. */
+  /** Every file that is not here, for a full copy of the data: [{table, pk, id, column, value}]. */
   async fetchAllLate() {
     const out = [];
-    for (const { id } of conn.all("SELECT id FROM print_queue WHERE file_size > 0 AND file_data IS NULL")) {
-      const value = await this.fetchLate("print_queue", id);
-      if (value) out.push({ table: "print_queue", id, column: "file_data", value });
+    for (const [table, { pk, late }] of Object.entries(SYNC_TABLES)) {
+      if (!late) continue;
+      for (const { id } of conn.all(`SELECT ${pk} AS id FROM ${table} WHERE file_size > 0 AND ${late} IS NULL`)) {
+        const value = await this.fetchLate(table, id);
+        if (value) out.push({ table, pk, id, column: late, value });
+      }
     }
     return out;
   }
@@ -291,18 +294,33 @@ export class Sync {
   // Tables whose key (uid) is made in the browser: new and edited rows are both sent as an
   // "insert or update", so two people creating the same record end up with one row.
   async _pushKeyed(table) {
-    const { map } = this._snapshot(table);
+    const { late } = SYNC_TABLES[table];
+    const { cols, map } = this._snapshot(table);
     const known = this.known[table];
     const changed = [...map.values()].filter((e) => known.get(e.row.uid) !== e.json);
     const deletes = [...known.keys()].filter((uid) => !map.has(uid));
-    for (let i = 0; i < changed.length; i += CHUNK) {
-      await this._send(changed.slice(i, i + CHUNK), async (part) => {
+    // A row with a new file goes on its own. The others leave the late column out, so the server keeps
+    // the file it has (every row in one request must have the same columns).
+    const hasLate = (e) => !!late && e.row[late] !== null;
+    const plain = changed.filter((e) => !hasLate(e)), parts = changed.filter(hasLate).map((e) => [e]);
+    for (let i = 0; i < plain.length; i += CHUNK) parts.push(plain.slice(i, i + CHUNK));
+    const bodyOf = (e) => {
+      const row = { ...e.row, deleted: false };
+      if (late && !hasLate(e)) delete row[late];
+      return row;
+    };
+    for (const batch of parts) {
+      await this._send(batch, async (part) => {
         await this.client.rest(`${table}?on_conflict=uid`, {
           method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-          body: part.map((e) => ({ ...e.row, deleted: false })),
+          body: part.map(bodyOf),
         });
         // Look at the server's version again next time: it may have kept some of its own values.
-        part.forEach((e) => { known.set(e.row.uid, e.json); this.seen[table].delete(e.row.uid); });
+        part.forEach((e) => {
+          known.set(e.row.uid, jsonOf(cols, e.row));
+          this.seen[table].delete(e.row.uid);
+          if (hasLate(e)) { this._dropSentLate(table, e.row.uid, e.row[late]); takeDirty(); }
+        });
       }, (e, error) => this._restoreFromServer(table, e.row.uid, error));
     }
     for (let i = 0; i < deletes.length; i += CHUNK) {

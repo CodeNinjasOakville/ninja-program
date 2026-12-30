@@ -184,6 +184,23 @@ CREATE TABLE IF NOT EXISTS camp_signups (
     email_sent TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Camp materials (admins only): lesson plans, handouts, links, supply lists. They belong to a camp by
+-- its name (camp), not to one week, so they are there every time that camp runs (js/lib/camp_materials.js).
+-- name = the title; day = '' for the whole camp, else '1', '2'...; the file is kept like a 3D print's.
+CREATE TABLE IF NOT EXISTS camp_materials (
+    uid TEXT PRIMARY KEY,
+    camp TEXT NOT NULL,
+    name TEXT NOT NULL,
+    day TEXT,
+    notes TEXT,
+    link TEXT,
+    file_name TEXT,
+    file_type TEXT,
+    file_size INTEGER,
+    file_data TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `;
 
 // Starter dropdown values (editable from the Settings tab).
@@ -362,11 +379,11 @@ export function exportDatabase() {
   return database.export();
 }
 
-/** The database image with some values filled in ([{table, id, column, value}]); the open copy is not changed. */
+/** The database image with some values filled in ([{table, pk, id, column, value}]); the open copy is not changed. */
 export function exportDatabaseWith(values) {
   const copy = new SQL.Database(database.export());
   try {
-    for (const v of values) copy.run(`UPDATE ${v.table} SET ${v.column} = ? WHERE id = ?`, [v.value, v.id]);
+    for (const v of values) copy.run(`UPDATE ${v.table} SET ${v.column} = ? WHERE ${v.pk} = ?`, [v.value, v.id]);
     return copy.export();
   } finally {
     copy.close();
@@ -404,7 +421,7 @@ export function describeImportable(bytes) {
   try {
     const res = probe.exec("SELECT name FROM sqlite_master WHERE type='table'");
     const tables = res.length ? res[0].values.map((v) => v[0]) : [];
-    const known = ["leads", "belt_entries", "active_ninjas", "jr_notes", "jr_skills", "print_queue", "receipts", "settings", "ninjas", "families", "camp_signups"].filter((t) => tables.includes(t));
+    const known = ["leads", "belt_entries", "active_ninjas", "jr_notes", "jr_skills", "print_queue", "receipts", "settings", "ninjas", "families", "camp_signups", "camp_materials"].filter((t) => tables.includes(t));
     if (!known.length) return { ok: false, reason: "That database doesn't look like a Ninja Program database." };
     return { ok: true, tables: known };
   } catch (error) {
@@ -432,6 +449,7 @@ export const SYNC_TABLES = {
   print_queue: { pk: "id", late: "file_data" },
   lead_messages: { pk: "id" },
   camp_signups: { pk: "uid" },
+  camp_materials: { pk: "uid", late: "file_data" },
   settings: { pk: "key" },
 };
 

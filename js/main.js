@@ -16,6 +16,7 @@ import { startAutoLock } from "./core/autolock.js";
 import { startUpdater, takeKept } from "./core/updater.js";
 import { handleRequest, onDataChanged } from "./api/index.js";
 import { setPrintFileSource } from "./api/prints.js";
+import { setCampFileSource } from "./api/camps.js";
 import { SupabaseClient, switchableStore } from "./sync/supabase.js";
 import { Sync } from "./sync/sync.js";
 import { showLogin, showChoosePassword, showMessage, hideLogin } from "./sync/login.js";
@@ -27,6 +28,7 @@ import { initHelpPage } from "./help/help_page.js";
 import * as parentEmail from "./lib/parent_email.js";
 import * as parentPortal from "./lib/parent_portal.js";
 import * as camps from "./lib/camps.js";
+import * as campMaterials from "./lib/camp_materials.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./sync/config.js";
 
 // Don't run inside someone else's page (click-jacking). GitHub Pages can't send the header for this.
@@ -108,10 +110,11 @@ async function main() {
 async function begin(client, sync, store, updater, kept) {
   onDataChanged(() => sync.request());
   setPrintFileSource((id) => sync.fetchLate("print_queue", id));   // model files are downloaded when opened
+  setCampFileSource((uid) => sync.fetchLate("camp_materials", uid));   // and camp materials
   window.ninjaApi = (method, path, body, file) => handleRequest(method, path, body, file);
   window.ninjaUserEmail = client.email || ""; // default author name on JR notes
   window.ninjaParentEmail = parentEmail; // "Email parents" window on the Ninjas page (js/app.js)
-  window.ninjaCamps = camps; // Camps page (js/app.js)
+  window.ninjaCamps = { ...camps, ...campMaterials }; // Camps page (js/app.js)
   window.ninjaRole = { isAdmin, getProfile }; // admin-only buttons in js/app.js
   // "Parent link" on a JR card: the Ninja's parent code (parent_code / parent_code_off in supabase/schema.sql).
   window.ninjaParentAccess = {

@@ -13,7 +13,7 @@ The top bar has these pages:
 - **Ninjas** — everyone enrolled now, their classes and the JR Ninjas view.
 - **Belts & Rewards** — Rewards owed, Belt-ups, Rewards given and the 3D print queue.
 - **Leads** — families who asked about Code Ninjas and their GBS (Game Building Session). Regular accounts see this page as **Upcoming GBS**: only the GBS still to come.
-- **Camps** — admins only: who is in each camp, their Tinkercad logins, and emails to their parents.
+- **Camps** — admins only: who is in each camp, their Tinkercad logins, emails to their parents, and each camp's materials.
 - **Drive folders** — the shared Google Drive folders staff use.
 - **Settings** — your account (password, sync, auto sign-out) and, for admins, the lists used in the forms and the message templates.
 - **Admin** — admins only: team members, the activity log and the whole-database tools. See **Admin page**.
@@ -44,7 +44,7 @@ Only admins can:
 - change the lists and message templates on the **Settings** page;
 - download or replace the whole database, see the activity log and manage the team (the **Admin** page).
 
-A regular account doesn't see the buttons for these. The shared database checks the important ones itself: a regular account is never sent past leads, inquiries, messages or camp sign-ups, and can't change the schedule, parent details, leads or settings even if someone gets around the app. If a change is refused, a **Not saved** window explains why and the change is undone on your screen. **Settings → Your account** shows which kind of account you have.
+A regular account doesn't see the buttons for these. The shared database checks the important ones itself: a regular account is never sent past leads, inquiries, messages, camp sign-ups or camp materials, and can't change the schedule, parent details, leads or settings even if someone gets around the app. If a change is refused, a **Not saved** window explains why and the change is undone on your screen. **Settings → Your account** shows which kind of account you have.
 
 > For admins: a lead shows for regular accounts only while it has a GBS date of today or later and is not waiting under New inquiries. Marking an inquiry complete (with its GBS date filled in) makes it appear for them.
 
@@ -512,6 +512,8 @@ Admins only. The **Camps** page shows every child signed up for a camp, one box 
 
 Each camp has a box for its **Tinkercad class code**, and each child has a box for their **Tinkercad nickname** and shows when their parent was **Last emailed**. Both boxes save when you leave them or press Enter.
 
+The page has two views: **Sign-ups** (this one) and **Materials**, the files, links and notes for running each camp (see **Camp materials**).
+
 Camps are kept apart from the Ninjas page: importing or removing a camp never changes the roster, and a camper doesn't need to be an enrolled Ninja.
 
 ### Importing the camp schedule
@@ -542,10 +544,36 @@ A family with something missing says **Still needed** (the class code, a nicknam
 
 > Keep the class and its students in Tinkercad until the date you gave parents: deleting them can delete the designs.
 
+### Camp materials
+
+Keep lesson plans, handouts, slides, links and supply lists with the camp they are for. A material belongs to the camp's name, not to one week, so it shows on every week and time of that camp and is still there the next time it runs.
+
+1. On the Camps page press **Materials**, then **+ Add material**. Or on **Sign-ups**, open **Camp materials** at the bottom of a camp and press **+ Add material** there; the camp is filled in for you.
+2. Check the **Camp**. Pick it from the list, so the name is the same as in the camp schedule.
+3. Type a **Title** and pick what it is **For**: the whole camp, or one day of it.
+4. Add at least one of: a **File** (PDF, Word, slides, pictures…, up to 5 MB), a **Link** (Google Drive, Tinkercad, YouTube…) or **Notes**. Use a link for bigger files.
+5. Press **Save**.
+
+⬇ saves the file to your computer and 🔗 opens the link. ✎ edits a material or moves it to another camp, and ✖ deletes it from every week of that camp.
+
+The search box on **Materials** looks at camps, titles, file names, links and notes. You can add materials before the camp has any sign-ups.
+
+> A camp that says **no sign-ups under this camp name** may be spelled differently in the camp schedule. Edit the material (✎) and pick the camp from the list to match them up.
+
+Materials are for admins only, like the rest of the Camps page. To give one to a sensei with a regular account, save it and send it or print it.
+
+### Printing a camp roster
+
+Press **🖨 Roster** on a camp to save a PDF to print: each child with their age, parent, phone number, Tinkercad nickname and comments (such as allergies), and a box to tick for each day of the camp. Weekends are left out. **More ▾ → Print rosters of all camps shown** makes one PDF with every camp on the screen, each starting on its own page.
+
+> The roster has families' details on it. Keep it with staff and shred it after the camp.
+
 ### Removing camps
+
 
 - ✖ beside a child removes them from that camp. ✖ at the top of a camp removes the whole camp.
 - **More ▾ → Remove all camps shown…** removes every camp on the screen (the week picked, or what the search found).
+- Camp materials are kept when a camp is removed. Delete those one by one under **Materials**.
 
 An admin can bring back something removed by mistake from the activity log (see Restoring something deleted).
 

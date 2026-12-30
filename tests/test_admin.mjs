@@ -8,6 +8,7 @@ import path from "node:path";
 import { check, finish, ROOT } from "./helpers.mjs";
 import { openEmptyForSync, detachDatabase, attachDatabase, conn, takeDirty, SYNC_TABLES } from "../js/core/db.js";
 import { handleRequest } from "../js/api/index.js";
+import { setCampFileSource } from "../js/api/camps.js";
 import { Sync } from "../js/sync/sync.js";
 import { SupabaseClient, memoryStore } from "../js/sync/supabase.js";
 import { setProfile, isAdmin, getProfile } from "../js/core/role.js";
@@ -75,10 +76,34 @@ await api(A, "POST", "/api/camps/import/confirm", { add: [{ start_date: "2026-12
 await sync(A); await sync(B);
 check("a camp sign-up reaches the server", server("camp_signups").length === 1 && server("camp_signups")[0].name === "Camp Kid");
 check("a regular account is never sent camp sign-ups", local(B, "SELECT * FROM camp_signups").length === 0);
-for (const [method, url] of [["GET", "/api/camps"], ["POST", "/api/camps/import"], ["POST", "/api/camps/import/confirm"], ["PUT", "/api/camps/class-code"], ["PUT", "/api/camps/nickname"], ["POST", "/api/camps/email-sent"], ["POST", "/api/camps/remove"]]) {
+for (const [method, url] of [["GET", "/api/camps"], ["POST", "/api/camps/import"], ["POST", "/api/camps/import/confirm"], ["PUT", "/api/camps/class-code"], ["PUT", "/api/camps/nickname"], ["POST", "/api/camps/email-sent"], ["POST", "/api/camps/remove"],
+  ["POST", "/api/camps/roster"], ["GET", "/api/camps/materials"], ["POST", "/api/camps/materials"], ["PUT", "/api/camps/materials/m-1"], ["DELETE", "/api/camps/materials/m-1"], ["GET", "/api/camps/materials/m-1/file"]]) {
   const { error } = await tryApi(B, method, url, {});
   check(`regular account: ${method} ${url} is refused`, error && error.status === 403, error && error.message);
 }
+
+// ---- camp materials: the file goes to the server once, and is fetched only when opened
+const planText = Buffer.from("Lesson plan, day 1").toString("base64");
+setCampFileSource((uid) => A.sync.fetchLate("camp_materials", uid));
+const { uid: planUid } = await api(A, "POST", "/api/camps/materials", { camp: "3D Printing", name: "Lesson plan", file: { name: "plan.pdf", type: "application/pdf", data: planText } });
+await api(A, "POST", "/api/camps/materials", { camp: "3D Printing", name: "Supplies", notes: "PLA" });
+await sync(A); await sync(B);
+const plan = () => server("camp_materials").find((m) => m.uid === planUid);
+check("materials reach the server with their file", server("camp_materials").length === 2 && plan().file_data === planText);
+check("the file is then forgotten here", local(A, "SELECT file_data FROM camp_materials WHERE uid = ?", [planUid])[0].file_data === null && !(as(A), A.sync.hasUnsentChanges()));
+check("a regular account is never sent camp materials", local(B, "SELECT * FROM camp_materials").length === 0);
+await api(A, "PUT", `/api/camps/materials/${planUid}`, { camp: "3D Printing", name: "Lesson plan v2", day: "1" });
+await sync(A);
+check("editing the title leaves the server's file alone", plan().name === "Lesson plan v2" && plan().file_data === planText, plan());
+check("opening it fetches the file", (await api(A, "GET", `/api/camps/materials/${planUid}/file`)).file_data === planText);
+check("a full copy of the data includes it", (as(A), (await A.sync.fetchAllLate()).some((v) => v.table === "camp_materials" && v.pk === "uid" && v.id === planUid && v.value === planText)));
+check("the activity log names it, without the file", mock.activity.some((l) => l.table_name === "camp_materials" && l.label === "Lesson plan" && !("file_data" in l.changes)));
+await api(A, "PUT", `/api/camps/materials/${planUid}`, { camp: "3D Printing", name: "Lesson plan", notes: "See Drive", remove_file: true });
+await sync(A);
+check("removing the file removes it on the server", plan().file_data === "" && !(as(A), A.sync.hasUnsentChanges()), plan());
+await api(A, "DELETE", `/api/camps/materials/${planUid}`);
+await sync(A);
+check("deleting it deletes it for everyone", server("camp_materials").length === 1);
 
 // ---- what a regular account gets
 check("A has every lead and the message", names(A) === "Lead One,Lead Two,New Inquiry,Past Lead,Undated Lead" && local(A, "SELECT * FROM lead_messages").length === 1, names(A));
@@ -347,7 +372,7 @@ check("schedule, parents and settings are guarded", /array\['ninjas', 'active_ni
 check("the price of a 3D print is guarded", /create or replace function public\.guard_print_sale\(/.test(sql) &&
   /create trigger guard_print_sale before insert or update on public\.print_queue/.test(sql));
 const afterLoop = sql.slice(sql.indexOf("create policy team_all"));
-for (const t of ["leads", "lead_messages", "camp_signups"]) check(`${t}: the everyone-policy is replaced by an admins one`, afterLoop.includes(`drop policy if exists team_all on public.${t};`) && afterLoop.includes(`create policy admins_all on public.${t}`));
+for (const t of ["leads", "lead_messages", "camp_signups", "camp_materials"]) check(`${t}: the everyone-policy is replaced by an admins one`, afterLoop.includes(`drop policy if exists team_all on public.${t};`) && afterLoop.includes(`create policy admins_all on public.${t}`));
 check("regular accounts read upcoming GBS only", /create policy staff_upcoming on public\.leads for select[\s\S]*?inquiry_status, ''\) <> 'new'[\s\S]*?gbs_day\(gbs_date/.test(sql));
 check("first-admin SQL line is in the file", sql.includes("update public.profiles set role = 'admin' where email ="));
 

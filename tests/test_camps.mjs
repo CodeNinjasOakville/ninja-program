@@ -7,6 +7,8 @@ import { handleRequest } from "../js/api/index.js";
 import { readXlsx } from "../js/lib/xlsx_read.js";
 import { campDatesLabel, campEmail, campFamilies, groupCamps, parentName, parseCampDates, parseCampSheets, similarNames, tidyTime } from "../js/lib/camps.js";
 import { TEMPLATES } from "../js/lib/parent_email.js";
+import { MAX_MATERIAL_BYTES } from "../js/lib/camp_materials.js";
+import { campDays, generateCampRosterPdf } from "../js/pdf/camp_roster.js";
 
 const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
 const today = new Date(2026, 11, 30);
@@ -142,5 +144,46 @@ check("each child has their own nickname", /leop \(for Leo\) and miap \(for Mia\
 same("what is missing is listed", campEmail({ ...group, class_code: "" }, families.find((f) => f.kids.length === 1), template).missing, ["the class code", "Al's nickname", "last day"]);
 check("no other family's nickname is in an email", !/miap|leop/.test(campEmail(group, families.find((f) => f.kids.length === 1), template).body));
 check("another template works too", campEmail(group, families[0], { subject: "{camp}", body: "{day}{time}" }).body === "Dec 28 - 31, 202612:30 PM - 3:30 PM");
+
+// ---- materials: kept by the camp's name
+const materials = async () => handleRequest("GET", "/api/camps/materials");
+const of = (list, camp) => list.find((c) => c.camp.toLowerCase() === camp.toLowerCase());
+const add = (body) => post("/api/camps/materials", { camp: "3D Printing", ...body });
+const b64 = (s) => Buffer.from(s).toString("base64");
+check("camps with sign-ups are listed before anything is added", of(await materials(), "3D Printing").scheduled && !of(await materials(), "3D Printing").materials.length);
+const slides = await add({ day: "2", file: { name: "Day 2 slides.pdf", type: "application/pdf", data: b64("slides") } });
+same("no title: the file's name", slides.name, "Day 2 slides");
+await add({ camp: " 3d  printing ", name: "Supplies", notes: "PLA\nScrapers" });
+await add({ day: "1", name: "Starter", link: "tinkercad.com/things/abc" });
+await add({ camp: "Robotics", name: "Plan", notes: "Later" });
+const list = await materials();
+same("grouped by camp however it is typed, whole camp first, then by day", of(list, "3D Printing").materials.map((m) => m.name), ["Supplies", "Starter", "Day 2 slides"]);
+check("a camp with no sign-ups is listed too", of(list, "Robotics") && !of(list, "Robotics").scheduled);
+check("lists don't carry the file", !list.some((c) => c.materials.some((m) => "file_data" in m)));
+same("a link gets https://", of(list, "3D Printing").materials[1].link, "https://tinkercad.com/things/abc");
+same("the file comes back", await handleRequest("GET", `/api/camps/materials/${slides.uid}/file`), { file_name: "Day 2 slides.pdf", file_type: "application/pdf", file_data: b64("slides") });
+await handleRequest("PUT", `/api/camps/materials/${slides.uid}`, { camp: "3D Printing", name: "Slides", day: "3" });
+const edited = of(await materials(), "3D Printing").materials.find((m) => m.uid === slides.uid);
+check("editing keeps the file", edited.name === "Slides" && edited.day === "3" && edited.file_size === 6, edited);
+check("the only thing in it can't be taken away", /file, a link or some notes/.test(await fails(handleRequest("PUT", `/api/camps/materials/${slides.uid}`, { camp: "3D Printing", name: "Slides", remove_file: true }))));
+check("refused: no camp, nothing in it, a script link, a bad day, an empty file", /which camp/.test(await fails(add({ camp: "", notes: "x" }))) && /file, a link/.test(await fails(add({ name: "x" }))) &&
+  /web address/.test(await fails(add({ link: "javascript:alert(1)" }))) && /day/.test(await fails(add({ notes: "x", day: "99" }))) && /empty/.test(await fails(add({ file: { name: "x.pdf", data: "" } }))));
+check("a file that is too big says to use a link", /Google Drive/.test(await fails(add({ file: { name: "x.pdf", data: Buffer.alloc(MAX_MATERIAL_BYTES + 1).toString("base64") } }))));
+await post("/api/camps/remove", { uids: printing().kids.map((k) => k.uid) });
+check("removing a camp keeps its materials", of(await materials(), "3D Printing").materials.length === 3);
+await handleRequest("DELETE", `/api/camps/materials/${slides.uid}`);
+check("delete", of(await materials(), "3D Printing").materials.length === 2);
+
+// ---- the printable roster
+const labels = (a, b) => campDays(a, b).map((d) => `${d.label} ${d.date}`).join();
+same("a box for each day, weekends left out", [labels("2026-12-31", "2027-01-04"), labels("2026-12-26", "2026-12-27"), labels("", "")], ["Thu 12/31,Fri 1/1,Mon 1/4", "Sat 12/26,Sun 12/27", ""]);
+camps = await handleRequest("GET", "/api/camps");
+const roster = await post("/api/camps/roster", { keys: [camps[0].key] });
+const sheet = await globalThis.PDFLib.PDFDocument.load(roster.bytes);
+check("one camp, one page", sheet.getPageCount() === 1 && roster.count === camps[0].kids.length && /^Roster - .*\.pdf$/.test(roster.filename), roster.filename);
+const many = { ...group, kids: Array.from({ length: 40 }, (_, i) => ({ ...kid(`Kid ${i} 李`, "n"), age: "9", phone: "4165550100", comments: "Allergic to peanuts. ".repeat(20) + "x".repeat(300) })) };
+const long = await generateCampRosterPdf([many, group]);
+check("a long roster runs onto more pages, whatever is typed in it", long.pages > 2 && long.count === 43, long.pages);
+check("a camp that is gone says so", /refresh/.test(await fails(post("/api/camps/roster", { keys: ["gone"] }))));
 
 finish("camps");

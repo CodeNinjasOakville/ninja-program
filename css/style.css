@@ -1132,3 +1132,15 @@ button.enrolled-badge:hover { background: #c6eed7; }
 .camp-comment { white-space: normal; max-width: 260px; }
 .camp-review-camp { padding: 6px 10px; background: #fafbfd; font-weight: 600; font-size: 12.5px; }
 .camp-warnings { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }
+.camp-materials { border-top: 1px solid var(--border); padding: 10px 14px; }
+.camp-materials > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.camp-materials > .btn-small { margin-top: 10px; }
+.material-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.material-row:last-child { border-bottom: 0; }
+.camp-materials .material-row { padding: 10px 0; }
+.material-day { flex: none; width: 84px; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 2px; }
+.material-main { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.material-notes { white-space: pre-wrap; margin-top: 3px; color: var(--muted); }
+.material-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-top: 3px; font-size: 13px; }
+.material-links .link-btn { text-align: left; overflow-wrap: anywhere; }
+.material-empty { padding: 12px 14px; font-size: 13px; }

@@ -10,17 +10,17 @@ import { todayISO } from "../js/lib/util.js";
 
 export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1", "b@example.com": "passw0rd-long-2" }, tokenSeconds = 3600, roles = {} } = {}) {
   const URL_ = "https://mock.supabase.co";
-  const tables = { families: [], ninjas: [], leads: [], belt_entries: [], receipts: [], active_ninjas: [], jr_notes: [], jr_skills: [], print_queue: [], lead_messages: [], camp_signups: [], settings: [] };
+  const tables = { families: [], ninjas: [], leads: [], belt_entries: [], receipts: [], active_ninjas: [], jr_notes: [], jr_skills: [], print_queue: [], lead_messages: [], camp_signups: [], camp_materials: [], settings: [] };
   // Tables keyed by a uid the browser makes (insert-or-update), like the real ones in schema.sql.
-  const KEYED = new Set(["families", "ninjas", "camp_signups"]);
+  const KEYED = new Set(["families", "ninjas", "camp_signups", "camp_materials"]);
   const identity = { leads: 0, belt_entries: 0, receipts: 0, active_ninjas: 0, jr_notes: 0, jr_skills: 0, print_queue: 0, lead_messages: 0 };
   const defaults = {
-    camp_signups: {},
+    camp_signups: {}, camp_materials: { day: null, notes: null, link: null, file_name: null, file_type: null, file_size: null, file_data: null },
     families: { name: null, email: null, phone: null }, ninjas: { belt: "", family_uid: null, notes: null, parent_link_sent: null },
     leads: { ninja_uid: null, entry_number: null, parent_name: null, phone_number: null, email: null, age: null, gbs_type: null, staff_name: null, coding_experience: null, comments: null, gbs_date: null, gbs_time: null, post_gbs_follow_up: null, gbs_completed: null, lead_date: null },
     belt_entries: { old_belt: null, new_belt: null, ninja_uid: null }, receipts: { details: null, entry_type: null, ninja_uid: null }, active_ninjas: { day: null, time_slot: null, is_ai: 0, notes: null, belt: "", is_jr: 0, ninja_uid: null }, jr_notes: { author: null, ninja_uid: null }, jr_skills: { author: null, ninja_uid: null }, print_queue: { ninja_uid: null, description: null, model_link: null, file_name: null, file_type: null, file_size: null, file_data: null, printed_date: null, given_date: null, sale_price: null, sale_date: null, sold_to: null, sold_to_uid: null }, lead_messages: { received: null, body: null, reply_link: null, status: "new", original: null, email_message_id: null }, settings: {},
   };
-  const notNull = { families: ["uid"], ninjas: ["uid", "name"], leads: ["ninja_name"], belt_entries: ["name"], receipts: ["date", "name", "reward_type", "amount"], active_ninjas: ["name"], jr_notes: ["name", "note"], jr_skills: ["name", "skill", "status"], print_queue: ["name", "promised_date"], lead_messages: ["from_name"], camp_signups: ["uid", "camp", "name"], settings: ["key", "value"] };
+  const notNull = { families: ["uid"], ninjas: ["uid", "name"], leads: ["ninja_name"], belt_entries: ["name"], receipts: ["date", "name", "reward_type", "amount"], active_ninjas: ["name"], jr_notes: ["name", "note"], jr_skills: ["name", "skill", "status"], print_queue: ["name", "promised_date"], lead_messages: ["from_name"], camp_signups: ["uid", "camp", "name"], camp_materials: ["uid", "camp", "name"], settings: ["key", "value"] };
   const tokens = new Map();     // access token -> { email, expires }
   const refresh = new Map();    // refresh token -> email
   const stats = { requests: 0, restCalls: 0, failNext: 0, log: [] };
@@ -60,7 +60,7 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
     return `Only an admin can change the settings (${item.key}).`;
   }
   // What a regular account can read: upcoming GBS that aren't new inquiries; no messages.
-  const staffSees = (t, r) => (t === "lead_messages" || t === "camp_signups" ? false : t !== "leads" ? true
+  const staffSees = (t, r) => (t === "lead_messages" || t.startsWith("camp_") ? false : t !== "leads" ? true
     : !r.deleted && (r.inquiry_status || "") !== "new" && parseGbsDate(r.gbs_date, todayISO()) >= todayISO());
   // guard_admin_only for one row a regular account sends; exists = the row saved now (or undefined).
   function staffRefusal(t, item, exists) {
@@ -198,7 +198,7 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
         }
       }
       if (staff) {
-        if (t === "leads" || t === "lead_messages" || t === "camp_signups") return refuse(`new row violates row-level security policy for table "${t}"`);
+        if (t === "leads" || t === "lead_messages" || t.startsWith("camp_")) return refuse(`new row violates row-level security policy for table "${t}"`);
         for (const item of list) {
           const why = staffRefusal(t, item, KEYED.has(t) ? rows.find((r) => r.uid === item.uid) : undefined);
           if (why) return refuse(why);
@@ -230,7 +230,7 @@ export function createMockSupabase({ users = { "a@example.com": "passw0rd-long-1
       const hit = rows.filter((r) => filters.every((f) => matches(r, f)));
       const before = hit.map((r) => ({ ...r }));
       if (staff) {
-        if (t === "leads" || t === "lead_messages" || t === "camp_signups") return respond(204); // row level security: no rows to change
+        if (t === "leads" || t === "lead_messages" || t.startsWith("camp_")) return respond(204); // row level security: no rows to change
         for (const r of hit) { const why = staffRefusal(t, body, r); if (why) return refuse(why); }
       }
       for (const r of hit) Object.assign(r, staff ? staffPart(t, body) : body, { updated_at: tick() });

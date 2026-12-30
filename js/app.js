@@ -4563,20 +4563,23 @@ const bucks = (n) => `${n} Ninja Buck${Number(n) === 1 ? "" : "s"}`;
 // Saves a print's file to the computer.
 async function downloadPrintFile(print, bannerId) {
   try {
-    const file = await api(`/api/prints/${print.id}/file`);
-    const raw = atob(file.file_data);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    // Always saved as a download, never opened in the page.
-    const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-    const link = el("a", { href: url, download: file.file_name || "model" });
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    saveBase64File(await api(`/api/prints/${print.id}/file`), "model");
   } catch (error) {
     showBanner(bannerId, error.message, "error");
   }
+}
+
+// file: { file_name, file_data (base64) }. Always saved as a download, never opened in the page.
+function saveBase64File(file, fallbackName) {
+  const raw = atob(file.file_data);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const link = el("a", { href: url, download: file.file_name || fallbackName });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // The link and/or file of a print, as small buttons.
@@ -5221,13 +5224,17 @@ let campGroups = [];       // GET /api/camps
 let campsWeek = null;      // start date picked, "" = all weeks, null = not picked yet
 let campReview = null;     // what the import window is showing
 let campMail = null;       // { group, opened: Set, blanks: {}, template }
+let campsView = "signups"; // "signups" | "materials"
+let campMaterials = [];    // GET /api/camps/materials: [{ camp, scheduled, materials }]
+let editingMaterial = null; // the material in the add/edit window (null = adding)
+const campMaterialsOpen = new Set(); // camps (by key) whose materials are unfolded on Sign-ups
 
 const campTitle = (g) => `${window.ninjaCamps.campDatesLabel(g.start_date, g.end_date)}${g.time_slot ? " \u00b7 " + g.time_slot : ""}`;
 
 async function loadCamps() {
   if (!isAdminNow()) return;
   try {
-    campGroups = await api("/api/camps");
+    [campGroups, campMaterials] = await Promise.all([api("/api/camps"), api("/api/camps/materials")]);
   } catch (error) {
     showBanner("campsBanner", error.message, "error");
     return;
@@ -5304,9 +5311,11 @@ function campCard(g) {
   });
   const email = el("button", { class: "btn-primary", type: "button", text: "\u2709 Email all parents" });
   email.addEventListener("click", () => openCampEmail(g));
+  const roster = el("button", { class: "btn-secondary", type: "button", title: "A page to print: ages, parents, phones, comments and a box to tick for each day", text: "\ud83d\udda8 Roster" });
+  roster.addEventListener("click", () => printCampRosters([g], roster));
   const remove = el("button", { class: "btn-icon", type: "button", title: "Remove this camp", "aria-label": `Remove ${g.camp}`, text: "\u2716" });
   remove.addEventListener("click", () => removeCampSignups(g.kids.map((k) => k.uid), "Remove this camp?",
-    `Remove ${g.camp} (${campTitle(g)}) and its ${plural(g.kids.length, "sign-up")}, with their nicknames and class code?\n\nChildren on the Ninjas page are not touched.`));
+    `Remove ${g.camp} (${campTitle(g)}) and its ${plural(g.kids.length, "sign-up")}, with their nicknames and class code?\n\nIts materials are kept, and children on the Ninjas page are not touched.`));
 
   const body = el("tbody");
   g.kids.forEach((k) => {
@@ -5329,12 +5338,31 @@ function campCard(g) {
   return el("div", { class: "camp-card" }, [
     el("div", { class: "camp-head" }, [
       el("div", { class: "camp-title" }, [el("b", { text: g.camp }), el("div", { class: "muted", text: `${campTitle(g)} \u00b7 ${plural(g.kids.length, "child", "children")}` })]),
-      el("label", { class: "camp-code" }, [el("span", { text: "Tinkercad class code" }), code]), email, remove]),
+      el("label", { class: "camp-code" }, [el("span", { text: "Tinkercad class code" }), code]), roster, email, remove]),
     el("div", { class: "camp-table" }, [el("table", {}, [el("thead", {}, [head]), body])]),
+    campCardMaterials(g),
   ]);
 }
 
+async function printCampRosters(groups, button) {
+  button.disabled = true;
+  hideBanner("campsBanner");
+  try {
+    openDownload(await api("/api/camps/roster", { method: "POST", body: JSON.stringify({ keys: groups.map((g) => g.key) }) }));
+  } catch (error) {
+    showBanner("campsBanner", error.message, "error");
+  }
+  button.disabled = false;
+}
+
 function renderCamps() {
+  const materials = campsView === "materials";
+  document.getElementById("campsSignupsBtn").classList.toggle("active", !materials);
+  document.getElementById("campsMaterialsBtn").classList.toggle("active", materials);
+  document.querySelectorAll("#tab-camps .camps-signups-only").forEach((n) => { n.style.display = materials ? "none" : ""; });
+  document.getElementById("addMaterialBtn").style.display = materials ? "" : "none";
+  document.getElementById("campsSearch").placeholder = materials ? "Search camp, title, file or notes\u2026" : "Search camp, child, parent, email or phone\u2026";
+  if (materials) { renderCampMaterials(); return; }
   renderCampWeeks();
   const shown = campsShown();
   const list = document.getElementById("campsList");
@@ -5344,7 +5372,145 @@ function renderCamps() {
   empty.style.display = shown.length ? "none" : "block";
   empty.textContent = campGroups.length ? "No camps match." : "No camps yet. Press Import camp schedule and pick the Excel file.";
   document.getElementById("deleteCampsBtn").disabled = !shown.length;
+  document.getElementById("printRostersBtn").disabled = !shown.length;
 }
+
+function showCampsView(view) {
+  campsView = view;
+  document.getElementById("campsSearch").value = "";
+  hideBanner("campsBanner");
+  renderCamps();
+}
+document.getElementById("campsSignupsBtn").addEventListener("click", () => showCampsView("signups"));
+document.getElementById("campsMaterialsBtn").addEventListener("click", () => showCampsView("materials"));
+document.getElementById("printRostersBtn").addEventListener("click", (e) => printCampRosters(campsShown(), e.currentTarget));
+
+// ---- Materials: files, links and notes kept with a camp's name (js/lib/camp_materials.js)
+
+const materialDay = (day) => (day ? `Day ${day}` : "Whole camp");
+
+function materialRow(m) {
+  const links = el("div", { class: "material-links" });
+  if (m.file_size) {
+    const get = el("button", { class: "link-btn", type: "button", title: "Save the file", text: `\u2b07 ${m.file_name} (${printSizeText(m.file_size)})` });
+    get.addEventListener("click", async () => {
+      get.disabled = true;   // it comes from the server, so it can take a moment
+      try {
+        saveBase64File(await api(`/api/camps/materials/${encodeURIComponent(m.uid)}/file`), "material");
+      } catch (error) { showBanner("campsBanner", error.message, "error"); }
+      get.disabled = false;
+    });
+    links.appendChild(get);
+  }
+  if (m.link) {
+    let host = m.link;
+    try { host = new URL(m.link).hostname.replace(/^www\./, ""); } catch (_) { /* shown as is */ }
+    links.appendChild(el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer", title: m.link, text: `\ud83d\udd17 ${host}` }));
+  }
+  const main = el("div", { class: "material-main" }, [el("b", { text: m.name })]);
+  if (links.childNodes.length) main.appendChild(links);
+  if (m.notes) main.appendChild(el("div", { class: "material-notes", text: m.notes }));
+  const edit = el("button", { class: "btn-icon btn-edit", type: "button", title: "Edit", "aria-label": `Edit ${m.name}`, text: "\u270e" });
+  edit.addEventListener("click", () => openMaterial(m));
+  const del = el("button", { class: "btn-icon", type: "button", title: "Delete", "aria-label": `Delete ${m.name}`, text: "\u2716" });
+  del.addEventListener("click", async () => {
+    if (!(await confirmDialog("Delete material?", `Delete "${m.name}" from ${m.camp}${m.file_size ? ", with its file" : ""}? It goes from every week of this camp.`))) return;
+    try {
+      await api(`/api/camps/materials/${encodeURIComponent(m.uid)}`, { method: "DELETE" });
+      showBanner("campsBanner", `"${m.name}" deleted.`, "success");
+    } catch (error) { showBanner("campsBanner", error.message, "error"); }
+    loadCamps();
+  });
+  return el("div", { class: "material-row" }, [el("div", { class: "material-day", text: materialDay(m.day) }), main, edit, del]);
+}
+
+function addMaterialButton(camp) {
+  const add = el("button", { class: "btn-secondary btn-small", type: "button", text: "+ Add material" });
+  add.addEventListener("click", () => openMaterial(null, camp));
+  return add;
+}
+
+// The fold-out list at the bottom of a camp on Sign-ups.
+function campCardMaterials(g) {
+  const found = campMaterials.find((c) => c.materials.length && window.ninjaCamps.sameCamp(c.camp, g.camp));
+  const materials = found ? found.materials : [];
+  const box = el("details", { class: "camp-materials" }, [el("summary", { text: `Camp materials (${materials.length})` }), ...materials.map(materialRow), addMaterialButton(g.camp)]);
+  box.open = campMaterialsOpen.has(g.key);
+  box.addEventListener("toggle", () => { if (box.open) campMaterialsOpen.add(g.key); else campMaterialsOpen.delete(g.key); });
+  return box;
+}
+
+function renderCampMaterials() {
+  document.getElementById("campsWeek").style.display = "none";
+  const search = document.getElementById("campsSearch").value;
+  const shown = campMaterials.map((c) => ({ ...c, materials: matchesSearch([c.camp], search) ? c.materials
+    : c.materials.filter((m) => matchesSearch([m.name, m.file_name, m.link, m.notes], search)) }))
+    .filter((c) => c.materials.length || matchesSearch([c.camp], search));
+  const list = document.getElementById("campsList");
+  list.innerHTML = "";
+  shown.forEach((c) => {
+    const note = plural(c.materials.length, "material") + (c.scheduled ? "" : " \u00b7 no sign-ups under this camp name");
+    const rows = c.materials.length ? c.materials.map(materialRow) : [el("div", { class: "muted material-empty", text: "Nothing yet." })];
+    list.appendChild(el("div", { class: "camp-card" }, [
+      el("div", { class: "camp-head" }, [el("div", { class: "camp-title" }, [el("b", { text: c.camp }), el("div", { class: "muted", text: note })]), addMaterialButton(c.camp)]), ...rows]));
+  });
+  const empty = document.getElementById("campsEmpty");
+  empty.style.display = shown.length ? "none" : "block";
+  empty.textContent = campMaterials.length ? "No materials match." : "No materials yet. Press + Add material to keep a camp's lesson plans, handouts and links here.";
+}
+
+function openMaterial(material, camp = "") {
+  editingMaterial = material;
+  hideBanner("materialError");
+  document.getElementById("materialTitle").textContent = material ? "Edit camp material" : "Add camp material";
+  const options = document.getElementById("cm_camp_options");
+  options.innerHTML = "";
+  campMaterials.forEach((c) => options.appendChild(el("option", { value: c.camp })));
+  const days = document.getElementById("cm_day");
+  days.innerHTML = "";
+  for (let n = 0; n <= window.ninjaCamps.MAX_DAYS; n++) days.appendChild(el("option", { value: n ? String(n) : "", text: materialDay(n) }));
+  document.getElementById("cm_camp").value = material ? material.camp : camp;
+  document.getElementById("cm_name").value = material ? material.name : "";
+  days.value = (material && material.day) || "";
+  document.getElementById("cm_link").value = (material && material.link) || "";
+  document.getElementById("cm_notes").value = (material && material.notes) || "";
+  document.getElementById("cm_file").value = "";
+  const current = document.getElementById("cm_current_file");
+  current.innerHTML = "";
+  if (material && material.file_size) {
+    current.append(el("span", { text: `Saved: ${material.file_name} (${printSizeText(material.file_size)}). Choose another file to replace it, or ` }),
+      el("label", {}, [el("input", { type: "checkbox", id: "cm_remove_file" }), document.createTextNode(" remove it")]));
+  }
+  document.getElementById("materialSubmit").disabled = false;
+  document.getElementById("materialOverlay").classList.add("open");
+  document.getElementById(material || camp ? "cm_name" : "cm_camp").focus();
+}
+
+document.getElementById("addMaterialBtn").addEventListener("click", () => openMaterial(null));
+document.getElementById("materialCancel").addEventListener("click", () => document.getElementById("materialOverlay").classList.remove("open"));
+document.getElementById("materialSubmit").addEventListener("click", async () => {
+  const button = document.getElementById("materialSubmit");
+  const value = (id) => document.getElementById(id).value;
+  const body = { camp: value("cm_camp"), name: value("cm_name"), day: value("cm_day"), link: value("cm_link"), notes: value("cm_notes") };
+  const remove = document.getElementById("cm_remove_file"), file = document.getElementById("cm_file").files[0];
+  if (remove && remove.checked) body.remove_file = true;
+  if (file && file.size > window.ninjaCamps.MAX_MATERIAL_BYTES) {
+    showBanner("materialError", window.ninjaCamps.tooBigText(file.size), "error");
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (file) body.file = { name: file.name, type: file.type, data: await readFileBase64(file) };
+    const saved = await api(editingMaterial ? `/api/camps/materials/${encodeURIComponent(editingMaterial.uid)}` : "/api/camps/materials",
+      { method: editingMaterial ? "PUT" : "POST", body: JSON.stringify(body) });
+    document.getElementById("materialOverlay").classList.remove("open");
+    showBanner("campsBanner", `"${saved.name}" saved.`, "success");
+    await loadCamps();
+  } catch (error) {
+    showBanner("materialError", error.message, "error");
+    button.disabled = false;
+  }
+});
 
 document.getElementById("campsWeek").addEventListener("change", (e) => {
   campsWeek = e.target.value === "all" ? "" : e.target.value.slice(1);
@@ -5355,7 +5521,7 @@ document.getElementById("deleteCampsBtn").addEventListener("click", () => {
   const shown = campsShown();
   const uids = shown.flatMap((g) => g.kids.map((k) => k.uid));
   if (uids.length) removeCampSignups(uids, "Remove all camps shown?",
-    `Remove ${shown.map((g) => `${g.camp} (${campTitle(g)})`).join(", ")}: ${plural(uids.length, "sign-up")}, with their nicknames and class codes?\n\nChildren on the Ninjas page are not touched.`);
+    `Remove ${shown.map((g) => `${g.camp} (${campTitle(g)})`).join(", ")}: ${plural(uids.length, "sign-up")}, with their nicknames and class codes?\n\nCamp materials are kept, and children on the Ninjas page are not touched.`);
 });
 
 // ---- Import: pick the file, review, apply what is ticked ----

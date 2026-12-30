@@ -1,6 +1,6 @@
 // Camps page (admins only): the children signed up for each camp, imported from the camp schedule.
 // Reading and comparing the file is in js/lib/camps.js. The shared database refuses this table to
-// regular accounts too (policy admins_all on camp_signups in supabase/schema.sql).
+// regular accounts too (policy admins_all on camp_signups and camp_materials in supabase/schema.sql).
 
 import { conn } from "../core/db.js";
 import { route } from "./router.js";
@@ -8,6 +8,9 @@ import { ApiError, pyStr } from "../lib/util.js";
 import { requireAdmin } from "../core/role.js";
 import { parseCSV } from "../lib/csv.js";
 import { looksLikeOldExcel, looksLikeXlsx, readXlsx } from "../lib/xlsx_read.js";
+import { cleanMaterial, groupMaterials } from "../lib/camp_materials.js";
+import { cleanFileName } from "../lib/print_queue.js";
+import { generateCampRosterPdf } from "../pdf/camp_roster.js";
 import { campKey, campUid, compareCamps, FILE_FIELDS, groupCamps, parseCampSheets } from "../lib/camps.js";
 
 const allRows = () => conn.all("SELECT * FROM camp_signups");
@@ -110,4 +113,70 @@ route("POST", "/api/camps/remove", ({ body }) => {
   if (!uids.length) throw new ApiError("No children were given.");
   conn.transaction(() => uids.forEach((uid) => conn.run("DELETE FROM camp_signups WHERE uid = ?", [uid])));
   return { ok: true, removed: uids.length };
+});
+
+// Printable rosters. Body: { keys: [camp key] } (the `key` of each camp in GET /api/camps)
+route("POST", "/api/camps/roster", async ({ body }) => {
+  requireAdmin("print a camp roster");
+  const keys = new Set(Array.isArray(body.keys) ? body.keys : []);
+  const groups = groupCamps(allRows()).filter((g) => keys.has(g.key));
+  if (!groups.length) throw new ApiError("There is no camp to print. It may have just been changed: refresh and try again.");
+  return generateCampRosterPdf(groups);
+});
+
+// ---- Materials: files, links and notes kept with a camp's name (js/lib/camp_materials.js)
+
+// Everything but the file itself, which can be large.
+const MATERIAL_COLUMNS = "uid, camp, name, day, notes, link, file_name, file_type, file_size, created_at";
+
+// A file already sent to the team is not kept in this browser: js/main.js says how to get it (async (uid) => base64 or null).
+let fetchFile = async () => null;
+export function setCampFileSource(fn) { fetchFile = fn; }
+
+const getMaterial = (uid) => {
+  const row = conn.get(`SELECT ${MATERIAL_COLUMNS} FROM camp_materials WHERE uid = ?`, [uid]);
+  if (!row) throw new ApiError("That material is no longer here. Someone may have just deleted it.", 404);
+  return row;
+};
+
+// [{ camp, scheduled, materials: [...] }], see groupMaterials
+route("GET", "/api/camps/materials", () => {
+  requireAdmin("see the camp materials");
+  return groupMaterials(conn.all(`SELECT ${MATERIAL_COLUMNS} FROM camp_materials`), conn.all("SELECT DISTINCT camp FROM camp_signups ORDER BY camp").map((r) => r.camp));
+});
+
+// Body: { camp, name (title), day ("" = whole camp), notes, link, file: { name, type, data (base64) } }
+route("POST", "/api/camps/materials", ({ body }) => {
+  requireAdmin("add camp materials");
+  const row = { uid: `m-${crypto.randomUUID()}`, ...cleanMaterial(body) };
+  const cols = Object.keys(row);
+  conn.run(`INSERT INTO camp_materials (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, cols.map((c) => row[c]));
+  return { ok: true, uid: row.uid, name: row.name };
+});
+
+// Same body; the file is kept unless a new one is sent or remove_file is true.
+route("PUT", "/api/camps/materials/:key", ({ params, body }) => {
+  requireAdmin("change camp materials");
+  const existing = getMaterial(params.key);
+  const row = cleanMaterial(body, existing);
+  const cols = Object.keys(row);
+  conn.run(`UPDATE camp_materials SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE uid = ?`, [...cols.map((c) => row[c]), existing.uid]);
+  return { ok: true, uid: existing.uid, name: row.name };
+});
+
+route("DELETE", "/api/camps/materials/:key", ({ params }) => {
+  requireAdmin("delete camp materials");
+  const { uid } = getMaterial(params.key);
+  conn.run("DELETE FROM camp_materials WHERE uid = ?", [uid]);
+  return { ok: true };
+});
+
+// { file_name, file_type, file_data (base64) }
+route("GET", "/api/camps/materials/:key/file", async ({ params }) => {
+  requireAdmin("open camp materials");
+  const row = getMaterial(params.key);
+  if (!row.file_size) throw new ApiError("There is no file with that.", 404);
+  const data = conn.get("SELECT file_data FROM camp_materials WHERE uid = ?", [row.uid]).file_data || await fetchFile(row.uid);
+  if (!data) throw new ApiError("That file could not be found. It may have just been removed or replaced: refresh and try again.", 404);
+  return { file_name: cleanFileName(row.file_name), file_type: row.file_type || "", file_data: data };
 });

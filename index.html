@@ -322,21 +322,28 @@
     <!-- ============ DRIVE FOLDERS ============ -->
     <section id="tab-camps" class="tab-panel">
       <p class="page-intro">Who is in each camp, from the camp schedule file. Type in the Tinkercad class code and each
-        child's nickname, then email the parents so their designs can be opened from home.</p>
+        child's nickname, then email the parents so their designs can be opened from home. <b>Materials</b> keeps the
+        lesson plans, handouts, links and notes for each camp.</p>
+      <div class="view-toggle">
+        <button class="toggle-btn active" id="campsSignupsBtn">Sign-ups</button>
+        <button class="toggle-btn" id="campsMaterialsBtn">Materials</button>
+      </div>
       <div class="panel-header">
         <select id="campsWeek" aria-label="Camp week"></select>
-        <input type="text" id="campsSearch" placeholder="Search camp, child, parent, email or phone&hellip;">
+        <input type="text" id="campsSearch" class="panel-search" placeholder="Search camp, child, parent, email or phone&hellip;">
         <div class="spacer"></div>
-        <button class="btn-primary" id="importCampsBtn" title="The camp schedule: the Excel file (.xlsx), or one of its sheets saved as .csv">Import camp schedule</button>
-        <details class="menu">
+        <button class="btn-primary" id="addMaterialBtn" style="display:none;">+ Add material</button>
+        <button class="btn-primary camps-signups-only" id="importCampsBtn" title="The camp schedule: the Excel file (.xlsx), or one of its sheets saved as .csv">Import camp schedule</button>
+        <details class="menu camps-signups-only">
           <summary class="btn-secondary">More &#9662;</summary>
           <div class="menu-items">
+            <button id="printRostersBtn" title="One page per camp">Print rosters of all camps shown</button>
             <button class="menu-danger" id="deleteCampsBtn">Remove all camps shown&hellip;</button>
           </div>
         </details>
         <input type="file" id="importCampsFile" accept=".xlsx,.csv" style="display:none;">
       </div>
-      <details class="help">
+      <details class="help camps-signups-only">
         <summary>How importing a camp schedule works</summary>
         <p>Press <b>Import camp schedule</b> and pick the Excel file as it is. Every sheet with a <b>Name of Camp</b> and a
           <b>Ninja Name</b> (or Child Name) column is read, with the dates and time written above the table; other sheets
@@ -1008,6 +1015,48 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="campReviewCancel" type="button">Cancel</button>
         <button class="btn-primary" id="campReviewSubmit" type="button">Nothing to apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: Add / Edit a camp material ============ -->
+  <div class="modal-overlay" id="materialOverlay">
+    <div class="modal">
+      <h2 id="materialTitle">Add camp material</h2>
+      <div class="banner error" id="materialError"></div>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="cm_camp">Camp</label>
+          <div class="hint">Shows on every week of the camp with this name.</div>
+          <input type="text" id="cm_camp" list="cm_camp_options" autocomplete="off" maxlength="200" placeholder="e.g. 3D Printing">
+          <datalist id="cm_camp_options"></datalist>
+        </div>
+        <div class="field">
+          <label for="cm_name">Title</label>
+          <input type="text" id="cm_name" autocomplete="off" maxlength="200" placeholder="e.g. Lesson plan">
+        </div>
+        <div class="field">
+          <label for="cm_day">For</label>
+          <select id="cm_day"></select>
+        </div>
+        <div class="field full">
+          <label for="cm_file">File</label>
+          <div class="hint">PDF, Word, slides, pictures&hellip; up to 5 MB. For bigger files use a link.</div>
+          <div id="cm_current_file" class="print-current-file"></div>
+          <input type="file" id="cm_file">
+        </div>
+        <div class="field full">
+          <label for="cm_link">Link</label>
+          <input type="text" id="cm_link" autocomplete="off" placeholder="Google Drive, Tinkercad, YouTube&hellip; https://&hellip;">
+        </div>
+        <div class="field full">
+          <label for="cm_notes">Notes</label>
+          <textarea id="cm_notes" rows="4" maxlength="5000" placeholder="e.g. what to print or set up before the camp"></textarea>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="materialCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="materialSubmit" type="button">Save</button>
       </div>
     </div>
   </div>
