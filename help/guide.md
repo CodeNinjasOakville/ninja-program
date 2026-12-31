@@ -159,6 +159,17 @@ Admins only.
 
 Children are matched by name, or by parent email or phone plus first name, so "Daniel K" here and "DANIEL KINOSHI" in the file are the same child once his parent is saved. Older spreadsheet files (Name / Day / Time Slot, or the weekly Session Schedule) also work.
 
+### Importing every student (participants list)
+
+Admins only. The MyStudio **participants** export is a CSV of every student with their parent, phone, email, rank and status. Use the same button: **Import from MyStudio** on the Ninjas page. The app recognises the file and opens the review window; nothing changes until you press the button.
+
+- **New Ninjas** — current students who aren't on the roster yet, with their parent, starting belt and the lead they came from. This file has no class times, so they go in the **Unscheduled** column on the Schedule.
+- **Changes for Ninjas already here** — new parent details and belts. Someone on file with no classes is offered as **No day** to put them back on the roster. If their membership is cancelled, their classes are listed unticked; tick them to take the Ninja off the roster.
+- **Not in this file** — Ninjas on the roster who aren't in the file, unticked.
+- **Membership over, left out** — cancelled, expired or inactive students who aren't on the roster. They are not added.
+
+Next, import the class schedule (see Importing from MyStudio): it adds each Ninja's real classes and ticks their Unscheduled entry for removal. Birthday, address, payments and attendance are not saved.
+
 ### Belts from a MyStudio file
 
 Admins only. Any MyStudio CSV with a belt or rank column ("Rank", "Belt", "Current Rank" …) is compared with each Ninja's belt. A higher belt is offered as a belt-up (it adds rewards); a first belt is saved as a starting belt; a lower belt is shown unticked so you can check it first. Only belts listed in Settings count.

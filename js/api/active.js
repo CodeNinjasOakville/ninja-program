@@ -3,7 +3,8 @@ import { route } from "./router.js";
 import { bulkDelete, insertAll, readUpload, searchClause } from "./common.js";
 import { ApiError, DROP_IN, isDropIn, nonBlankLines, pyStr, splitBulkLine } from "../lib/util.js";
 import {
-  formatStartTime, looksLikeClassSchedule, looksLikeRankList, parseActiveNinjasCsv, parseClassSchedule, parseRankList,
+  formatStartTime, looksLikeClassSchedule, looksLikeParticipantList, looksLikeRankList, parseActiveNinjasCsv,
+  parseClassSchedule, parseParticipantList, parseRankList,
   slotStartMinutes,
 } from "../lib/schedule_import.js";
 import { beltFromRank, buildEarned, formatBeltName, getBeltOrder, getSummary, normalizeBelt } from "../lib/rewards.js";
@@ -425,6 +426,88 @@ export function previewRankList(list) {
   };
 }
 
+const unlinkedLeads = () =>
+  conn.all("SELECT id, entry_number, ninja_name, email, phone_number FROM leads WHERE ninja_uid IS NULL OR ninja_uid = ''");
+
+/** The lead a new child in a file came from, or null. */
+function leadFor(person, openLeads) {
+  const pseudo = { uid: "", name: person.name, family_uid: "*" };
+  const lead = openLeads.find((l) =>
+    leadMatch(l, [pseudo], new Map([[nameKey(person.name), pseudo]]), new Map([["*", person.family]])));
+  return lead ? { id: lead.id, entry_number: lead.entry_number, ninja_name: lead.ninja_name } : null;
+}
+
+// On the roster with no day or time yet ("Unscheduled" on the schedule).
+const isPlaceholder = (c) => !pyStr(c.day).trim() && !pyStr(c.time_slot).trim();
+
+// Every student, with parent, belt and membership status but no class times. Current students who
+// aren't on the roster are offered with one "Unscheduled" entry; the class schedule import swaps it for
+// their real classes. Classes already here are left alone, except that a Ninja whose membership is
+// over can be taken off (never ticked).
+function previewParticipants(list) {
+  const classes = conn.all("SELECT * FROM active_ninjas ORDER BY id");
+  const ninjas = conn.all("SELECT * FROM ninjas ORDER BY created_at, uid");
+  const families = new Map(conn.all("SELECT * FROM families").map((f) => [f.uid, f]));
+  const order = getBeltOrder(conn);
+  const openLeads = unlinkedLeads();
+  const classesOf = (uid) => classes.filter((c) => c.ninja_uid === uid);
+  const unscheduled = (p) => ({ day: "", time_slot: "", is_ai: p.is_ai, is_jr: p.is_jr, notes: p.memberships.join(" + ") });
+
+  const diffAgainst = (ninja, person) => {
+    const mine = classesOf(ninja.uid);
+    return {
+      uid: ninja.uid,
+      name: ninja.name,
+      file_name: nameKey(person.name) !== nameKey(ninja.name) ? person.name : "",
+      status: person.left ? person.status : "",
+      family: familyChange(families.get(ninja.family_uid) || null, person.family),
+      belt: person.left ? null : beltChange(ninja.belt, person.rank, order),
+      add: person.left || mine.length ? [] : [unscheduled(person)],
+      remove: person.left ? mine.map((c) => ({ ...classView(c), suggested: false })) : [],
+      marks: [],
+    };
+  };
+
+  const fresh = [], updates = [], unchanged = [], leftOut = [];
+  const matched = new Set();
+  for (const person of list) { // current students come first
+    const found = matchNinja(person, ninjas, families);
+    if (found) {
+      if (matched.has(found.ninja.uid)) continue; // a second profile for the same child
+      matched.add(found.ninja.uid);
+      if (person.left && !classesOf(found.ninja.uid).length) { leftOut.push(found.ninja.name); continue; }
+      const update = diffAgainst(found.ninja, person);
+      if (update.add.length || update.remove.length || update.family || update.belt) updates.push(update);
+      else unchanged.push(found.ninja.name);
+      continue;
+    }
+    if (person.left) { leftOut.push(person.name); continue; }
+    const similar = ninjas.find((n) => classesOf(n.uid).length && looksLikeSamePerson(nameKey(person.name), nameKey(n.name)));
+    fresh.push({
+      name: person.name,
+      similar_to: similar ? similar.name : "",
+      same_as: similar ? diffAgainst(similar, person) : null,
+      family: person.family,
+      belt: formatBeltName(beltFromRank(person.rank, order)),
+      rank: person.rank,
+      lead: leadFor(person, openLeads),
+      sessions: [unscheduled(person)],
+    });
+  }
+
+  const missing = ninjas.filter((n) => !matched.has(n.uid)).map((n) => ({
+    uid: n.uid, name: n.name, sessions: classesOf(n.uid).filter((c) => !isDropIn(c.day)).map(classView),
+  })).filter((m) => m.sessions.length);
+
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const sorted = (names) => names.sort((a, b) => a.localeCompare(b));
+  return {
+    preview: true, kind: "participants", days: [],
+    people: fresh.sort(byName), updates: updates.sort(byName), missing: missing.sort(byName),
+    alreadyThere: sorted(unchanged), leftOut: sorted(leftOut),
+  };
+}
+
 function previewClassSchedule(entries) {
   const classes = conn.all("SELECT * FROM active_ninjas ORDER BY id");
   const ninjas = conn.all("SELECT * FROM ninjas ORDER BY created_at, uid");
@@ -449,7 +532,7 @@ function previewClassSchedule(entries) {
 
   const rosterNames = new Map(); // nameKey -> name as on the roster, for the "already here as...?" hint
   for (const c of classes) if (!rosterNames.has(nameKey(c.name))) rosterNames.set(nameKey(c.name), pyStr(c.name).trim());
-  const openLeads = conn.all("SELECT id, entry_number, ninja_name, email, phone_number FROM leads WHERE ninja_uid IS NULL OR ninja_uid = ''");
+  const openLeads = unlinkedLeads();
 
   // How a child in the file differs from a Ninja on file: classes to add / remove, marks, parent.
   const diffAgainst = (ninja, person) => {
@@ -471,8 +554,9 @@ function previewClassSchedule(entries) {
     // A class the file doesn't have. "suggested" (ticked) only when the file covers that weekday,
     // so an export of just some days doesn't suggest removing all the others.
     // Drop-in classes are never in the weekly schedule, so the file can't say they are gone.
+    // An "Unscheduled" entry (from the participants import) goes now that their real classes are known.
     const remove = mine.filter((c) => !used.has(c.id) && !isDropIn(c.day))
-      .map((c) => ({ ...classView(c), suggested: fileDays.has(pyStr(c.day).trim().toLowerCase()) }));
+      .map((c) => ({ ...classView(c), suggested: fileDays.has(pyStr(c.day).trim().toLowerCase()) || isPlaceholder(c) }));
     return {
       uid: ninja.uid,
       name: ninja.name,
@@ -493,9 +577,7 @@ function previewClassSchedule(entries) {
       const similarKey = [...rosterNames.keys()].find((k) => looksLikeSamePerson(nameKey(person.name), k));
       const similar = similarKey ? ninjas.find((n) => nameKey(n.name) === similarKey) : null;
       // The lead this child came from, if any (same name, or same parent contact + first name).
-      const pseudo = { uid: "", name: person.name, family_uid: "*" };
-      const lead = openLeads.find((l) =>
-        leadMatch(l, [pseudo], new Map([[nameKey(person.name), pseudo]]), new Map([["*", person.family]])));
+      const lead = leadFor(person, openLeads);
       fresh.push({
         name: person.name,
         similar_to: similarKey ? rosterNames.get(similarKey) : "",
@@ -505,7 +587,7 @@ function previewClassSchedule(entries) {
         family: person.family,
         belt: formatBeltName(beltFromRank(person.rank, order)),
         rank: person.rank,
-        lead: lead ? { id: lead.id, entry_number: lead.entry_number, ninja_name: lead.ninja_name } : null,
+        lead,
         sessions: person.sessions.map((s) => ({
           day: s.day, time_slot: label(s.day, s.start), is_ai: s.is_ai, is_jr: s.is_jr, notes: s.classes.join(" + "),
         })).sort(bySchedule),
@@ -546,7 +628,7 @@ function previewClassSchedule(entries) {
 }
 
 // Weekly "Session Schedule" export or a flat Name/Day/Time Slot/AI CSV (auto-detected) are added
-// straight away. A MyStudio "All classes schedule" export is NOT applied here: it comes back as
+// straight away. A MyStudio "All classes schedule" or participants export is NOT applied here: it comes back as
 // {preview: true, people, updates, missing, alreadyThere} for the review window, which then calls
 // .../import/confirm with the parts that were ticked.
 route("POST", "/api/active-ninjas/import", async ({ file }) => {
@@ -559,6 +641,12 @@ route("POST", "/api/active-ninjas/import", async ({ file }) => {
       const entries = parseClassSchedule(rows);
       if (!entries.length) throw new ApiError("That class schedule export has no Ninjas in it.");
       return previewClassSchedule(entries);
+    }
+    // Before the rank list: this export has names and ranks too.
+    if (looksLikeParticipantList(rows)) {
+      const list = parseParticipantList(rows);
+      if (!list.length) throw new ApiError("That participants export has no Ninjas in it.");
+      return previewParticipants(list);
     }
     if (looksLikeRankList(rows)) {
       const list = parseRankList(rows);

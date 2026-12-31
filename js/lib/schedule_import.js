@@ -180,7 +180,7 @@ const CLASS_HEADER_ALIASES = {
   "participant name": "participant", "participant": "participant",
   "customer name": "customer", "customer": "customer",
   "email address": "email", "email": "email", "customer email": "email",
-  "phone number": "phone", "phone": "phone", "customer phone": "phone",
+  "phone number": "phone", "phone": "phone", "mobile phone": "phone", "customer phone": "phone",
   // A belt / rank column, if the export has one (MyStudio's rank & belt tracking).
   "rank": "rank", "belt": "rank", "current rank": "rank", "current belt": "rank", "rank name": "rank",
   "belt rank": "rank", "belt color": "rank", "belt colour": "rank", "program rank": "rank", "participant rank": "rank",
@@ -279,6 +279,66 @@ export function parseRankList(rows) {
     const rank = at(row, "rank");
     if (!out.has(key)) out.set(key, { name, rank, family });
     else if (!out.get(key).rank && rank) out.get(key).rank = rank;
+  }
+  return [...out.values()];
+}
+
+// ---- MyStudio participants export (every student, one row per membership; no class times) ----
+// Participant First / Last Name, Customer First / Last Name, Mobile Phone, Email, Rank, Membership, Status, ...
+
+const PARTICIPANT_HEADERS = {
+  "participant first name": "first", "participant last name": "last",
+  "customer first name": "parentFirst", "customer last name": "parentLast",
+  "mobile phone": "phone", "email": "email", "rank": "rank", "membership": "membership", "status": "status",
+};
+
+function participantColumns(rows) {
+  if (!rows.length) return null;
+  const columns = {};
+  rows[0].forEach((c, i) => {
+    const field = PARTICIPANT_HEADERS[cell(c).trim().toLowerCase()];
+    if (field && !(field in columns)) columns[field] = i;
+  });
+  return ["first", "last", "status"].every((h) => h in columns) ? columns : null;
+}
+
+export function looksLikeParticipantList(rows) {
+  return !!participantColumns(rows);
+}
+
+// "Cancelled", "Inactive", "Expired"... Anything else (Active, On Hold, blank) is still a student.
+const LEFT_RE = /cancel|inactive|expired|terminated|completed|ended|former/i;
+const hasLeft = (status) => LEFT_RE.test(status) && !/^active\b/i.test(status);
+
+/**
+ * One per child: { name, family: { name, email, phone }, rank, memberships: [...], status, left, is_ai, is_jr }.
+ * A child with several memberships has left only when all of them are over.
+ */
+export function parseParticipantList(rows) {
+  const columns = participantColumns(rows);
+  if (!columns) return [];
+  const at = (row, field) => (field in columns ? cell(row[columns[field]]).trim() : "");
+  // Current memberships first, so their details win over an old cancelled one.
+  const body = rows.slice(1);
+  const ordered = [...body.filter((r) => !hasLeft(at(r, "status"))), ...body.filter((r) => hasLeft(at(r, "status")))];
+
+  const out = new Map();
+  for (const row of ordered) {
+    const name = tidyName(`${at(row, "first")} ${at(row, "last")}`);
+    if (!name) continue;
+    const family = { name: tidyName(`${at(row, "parentFirst")} ${at(row, "parentLast")}`), email: at(row, "email"), phone: at(row, "phone") };
+    const left = hasLeft(at(row, "status"));
+    const key = `${name.toLowerCase()}|${family.email.toLowerCase() || family.phone.replace(/\D/g, "")}`;
+    if (!out.has(key)) {
+      out.set(key, { name, family, rank: "", memberships: [], status: at(row, "status"), left, is_ai: false, is_jr: false });
+    }
+    const person = out.get(key);
+    if (left && !person.left) continue; // an old membership of a child who is still here
+    if (!person.rank) person.rank = at(row, "rank");
+    const membership = at(row, "membership");
+    if (membership && !person.memberships.includes(membership)) person.memberships.push(membership);
+    if (JR_CLASS_RE.test(membership)) person.is_jr = true;
+    if (membership.split(/[:,]/).some((part) => AI_CLASS_RE.test(part.trim()))) person.is_ai = true;
   }
   return [...out.values()];
 }

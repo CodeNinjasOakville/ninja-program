@@ -151,7 +151,7 @@
         <button class="btn-danger admin-only" id="deleteSelectedActiveBtn" style="display:none;">Delete Selected</button>
         <button class="btn-primary admin-only" id="addActiveBtn">+ Add a Ninja</button>
         <button class="btn-secondary admin-only" id="emailParentsBtn" title="Write one email to the parents of the ticked Ninjas, a day, or everyone - opens in Outlook">&#9993; Email parents</button>
-        <button class="btn-secondary admin-only" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days)">Import from MyStudio</button>
+        <button class="btn-secondary admin-only" id="importActiveBtn" title="The MyStudio class schedule export (Class schedule &rarr; Export &rarr; next 14 days), or the participants export (every student)">Import from MyStudio</button>
         <details class="menu">
           <summary class="btn-secondary">Print &#9662;</summary>
           <div class="menu-items">
@@ -174,6 +174,8 @@
         <p>In MyStudio: <b>Class schedule &rarr; Export &rarr; next 14 days</b>, then press <b>Import from MyStudio</b> here
           and pick that file. Nothing changes straight away: a window lists new Ninjas (with their parent), class
           changes, and Ninjas who are no longer in the file, and you tick what to apply.</p>
+        <p>The <b>participants</b> export (every student, with parent, belt and status) goes through the same button. It
+          has no class times, so new Ninjas go under <b>Unscheduled</b> until you import the class schedule.</p>
         <p><span class="ai-badge">AI</span> marks an Artificial Intelligence class and <span class="jr-badge">JR</span> a
           JR (ScratchJr) class. The <b>JR Ninjas</b> view lists JR Ninjas with notes on what each one is working on.
           Older spreadsheet files (Name / Day / Time Slot, or the weekly Session Schedule) also work.</p>
@@ -770,6 +772,10 @@
       <details id="rosterExistingSection">
         <summary class="muted" id="rosterExistingTitle"></summary>
         <p class="muted" id="rosterExistingList"></p>
+      </details>
+      <details id="rosterLeftOutSection">
+        <summary class="muted" id="rosterLeftOutTitle"></summary>
+        <p class="muted" id="rosterLeftOutList"></p>
       </details>
       <div class="modal-actions">
         <button class="btn-secondary" id="rosterCancel">Cancel</button>

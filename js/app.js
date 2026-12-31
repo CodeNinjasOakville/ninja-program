@@ -1597,7 +1597,7 @@ document.getElementById("importActiveFile").addEventListener("change", async (e)
   }
 });
 
-// ---- Review window for a MyStudio "All classes schedule" export ----
+// ---- Review window for a MyStudio "All classes schedule" or participants export ----
 // Nothing changes until the button is pressed, and only the ticked items are applied:
 //  - new Ninjas (with their parent from the file, and the lead they came from),
 //  - for Ninjas already here: classes added / gone, JR or AI marks, new parent details,
@@ -1673,6 +1673,7 @@ function rosterSimilarRow(person) {
 function rosterUpdateRow(update) {
   const name = el("span", { class: "person-name", text: update.name });
   if (update.file_name) name.appendChild(el("span", { class: "muted review-similar", text: `"${update.file_name}" in the file` }));
+  if (update.status) name.appendChild(el("span", { class: "muted review-similar", text: `${update.status} in MyStudio: tick their classes to take them off the roster` }));
 
   const changes = el("span", { class: "review-changes" });
   if (update.file_name) {
@@ -1692,7 +1693,7 @@ function rosterUpdateRow(update) {
   update.remove.forEach((s) => {
     const pill = sessionPill(s);
     pill.classList.add("removing");
-    pill.title = "Not in this file - remove this class";
+    pill.title = update.status ? `${update.status} in MyStudio - remove this class` : "Not in this file - remove this class";
     const t = reviewToggle(pill, !!s.suggested);
     s.box = t.box;
     changes.appendChild(t.label);
@@ -1798,6 +1799,7 @@ function openRosterReview(result, bannerId) {
   const existing = result.alreadyThere || [];
   const inFile = rosterReview.people.length + rosterReview.updates.length + existing.length;
 
+  const leftOut = result.leftOut || []; // participants export: membership over and not on the roster
   const notFound = result.notFound || [];
   const notFoundText = notFound.length
     ? ` ${plural(notFound.length, "name")} in the file ${notFound.length === 1 ? "isn't a Ninja" : "aren't Ninjas"} here and ${notFound.length === 1 ? "was" : "were"} left out: ${notFound.join(", ")}.`
@@ -1807,7 +1809,9 @@ function openRosterReview(result, bannerId) {
       rosterBanner,
       result.kind === "ranks"
         ? `No belt changes - all ${plural(existing.length, "Ninja")} found in that file already have that belt.${notFoundText}`
-        : `Everything matches - all ${plural(existing.length, "Ninja")} in that file are already on the roster with the same classes and belts.`,
+        : result.kind === "participants"
+          ? `Nothing to change - ${plural(existing.length, "current Ninja")} in that file already match${existing.length === 1 ? "es" : ""} the roster${leftOut.length ? `, and ${leftOut.length} whose membership is over ${leftOut.length === 1 ? "was" : "were"} left out` : ""}.`
+          : `Everything matches - all ${plural(existing.length, "Ninja")} in that file are already on the roster with the same classes and belts.`,
       "success"
     );
     return;
@@ -1815,6 +1819,8 @@ function openRosterReview(result, bannerId) {
 
   document.getElementById("rosterSummary").textContent = result.kind === "ranks"
     ? `${plural(inFile, "Ninja")} found in this belt list. Higher belts are recorded as belt-ups on the Belt-ups list (rewards follow).${notFoundText} Nothing changes until you press the button.`
+    : result.kind === "participants"
+    ? `${plural(inFile, "student")} to check in this participants list. It has no class times, so new Ninjas go under "Unscheduled" until you import the class schedule. Higher belts are recorded as belt-ups (rewards follow). Nothing changes until you press the button.`
     : `${plural(inFile, "Ninja")} in this file` + (result.days && result.days.length ? ` (${result.days.join(", ")})` : "") +
       ". Ninjas are matched by name and by parent email/phone. Nothing changes until you press the button.";
 
@@ -1834,6 +1840,10 @@ function openRosterReview(result, bannerId) {
   document.getElementById("rosterExistingTitle").textContent = `Already up to date (${existing.length})`;
   document.getElementById("rosterExistingList").textContent = existing.join(", ");
   document.getElementById("rosterExistingSection").style.display = existing.length ? "block" : "none";
+
+  document.getElementById("rosterLeftOutTitle").textContent = `Membership over, left out (${leftOut.length})`;
+  document.getElementById("rosterLeftOutList").textContent = leftOut.join(", ");
+  document.getElementById("rosterLeftOutSection").style.display = leftOut.length ? "block" : "none";
 
   updateRosterReviewUI();
   document.getElementById("rosterModalOverlay").classList.add("open");
