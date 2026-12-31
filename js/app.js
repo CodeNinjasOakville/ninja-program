@@ -1122,8 +1122,8 @@ function emailMissedText() {
 function fillTemplatePicker() {
   const tmpl = document.getElementById("emailTemplate");
   tmpl.innerHTML = "";
-  // The camp one needs a class code and nickname, so it is only offered on the Camps page.
-  emailTemplates().filter((t) => t.id !== "camp").forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
+  // Ones that use {camp}, {class code} or {nickname} are only offered on the Camps page.
+  emailTemplates().filter((t) => !window.ninjaParentEmail.isCampTemplate(t)).forEach((t) => tmpl.appendChild(el("option", { value: t.id, text: t.label })));
   if (!emailTemplates().some((t) => t.id === emailDraft.template)) emailDraft.template = "blank";
   tmpl.value = emailDraft.template;
 }
@@ -5141,7 +5141,8 @@ function drawTemplateList(openIndex) {
     const summary = el("summary", {}, [el("b", { text: t.label || "New template" })]);
     if (t.subject) summary.appendChild(el("span", { class: "muted", text: " \u2014 " + t.subject }));
     if (t.id === "missed") summary.appendChild(el("span", { class: "template-tag", text: "used for Missed" }));
-    if (t.id === "camp") summary.appendChild(el("span", { class: "template-tag", text: "used for Camps" }));
+    if (t.id === "camp") summary.appendChild(el("span", { class: "template-tag", text: "used for Tinkercad camps" }));
+    if (t.id === "camp-files") summary.appendChild(el("span", { class: "template-tag", text: "used for other camps" }));
     card.appendChild(summary);
     const field = (labelText, node) => el("label", { class: "template-field" }, [el("span", { text: labelText }), node]);
     const name = el("input", { type: "text", value: t.label });
@@ -5174,8 +5175,10 @@ function drawTemplateList(openIndex) {
     down.addEventListener("click", () => move(i + 1));
     actions.appendChild(up);
     actions.appendChild(down);
-    if (t.id === "camp") {
-      actions.appendChild(el("span", { class: "muted", text: "The Camps page starts its emails from this one, so it can be changed but not deleted. It can also use {camp}, {class code} and {nickname}." }));
+    if (t.id === "camp-files") {
+      actions.appendChild(el("span", { class: "muted", text: "The Camps page starts the emails of camps without Tinkercad from this one, so it can be changed but not deleted. It can also use {camp}." }));
+    } else if (t.id === "camp") {
+      actions.appendChild(el("span", { class: "muted", text: "The Camps page starts the emails of Tinkercad camps from this one, so it can be changed but not deleted. It can also use {camp}, {class code} and {nickname}." }));
     } else if (t.id !== "missed") {
       const del = el("button", { class: "btn-danger btn-small", type: "button", text: "Delete template" });
       del.addEventListener("click", async () => {
@@ -5317,9 +5320,20 @@ function campCard(g) {
   remove.addEventListener("click", () => removeCampSignups(g.kids.map((k) => k.uid), "Remove this camp?",
     `Remove ${g.camp} (${campTitle(g)}) and its ${plural(g.kids.length, "sign-up")}, with their nicknames and class code?\n\nIts materials are kept, and children on the Ninjas page are not touched.`));
 
+  const uses = el("input", { type: "checkbox" });
+  uses.checked = g.tinkercad;
+  uses.addEventListener("change", async () => {
+    uses.disabled = true;
+    try {
+      await api("/api/camps/tinkercad", { method: "PUT", body: JSON.stringify({ camp: g.camp, uses: uses.checked }) });
+      hideBanner("campsBanner");
+    } catch (error) { showBanner("campsBanner", "Not saved: " + error.message, "error"); }
+    loadCamps();
+  });
+
   const body = el("tbody");
   g.kids.forEach((k) => {
-    const nickname = campInput(k.nickname, { placeholder: "nickname", "aria-label": `Tinkercad nickname for ${k.name}` }, async (value) => {
+    const nickname = g.tinkercad && campInput(k.nickname, { placeholder: "nickname", "aria-label": `Tinkercad nickname for ${k.name}` }, async (value) => {
       const before = k.nickname;
       k.nickname = value;
       try {
@@ -5332,13 +5346,14 @@ function campCard(g) {
     if (k.comments) name.appendChild(el("div", { class: "muted camp-comment", text: k.comments }));
     body.appendChild(el("tr", {}, [name, el("td", { text: k.age || "" }), el("td", { text: k.parent_name || "" }),
       k.email ? el("td", { text: k.email }) : el("td", { class: "email-warning", text: "no email" }), el("td", { text: k.phone || "" }),
-      el("td", {}, [nickname]), el("td", { class: "muted", text: linkSentText(k.email_sent) || "not yet" }), el("td", {}, [del])]));
+      ...(nickname ? [el("td", {}, [nickname])] : []), el("td", { class: "muted", text: linkSentText(k.email_sent) || "not yet" }), el("td", {}, [del])]));
   });
-  const head = el("tr", {}, ["Child", "Age", "Parent", "Email", "Phone", "Tinkercad nickname", "Last emailed", ""].map((t) => el("th", { text: t })));
+  const head = el("tr", {}, ["Child", "Age", "Parent", "Email", "Phone", ...(g.tinkercad ? ["Tinkercad nickname"] : []), "Last emailed", ""].map((t) => el("th", { text: t })));
   return el("div", { class: "camp-card" }, [
     el("div", { class: "camp-head" }, [
-      el("div", { class: "camp-title" }, [el("b", { text: g.camp }), el("div", { class: "muted", text: `${campTitle(g)} \u00b7 ${plural(g.kids.length, "child", "children")}` })]),
-      el("label", { class: "camp-code" }, [el("span", { text: "Tinkercad class code" }), code]), roster, email, remove]),
+      el("div", { class: "camp-title" }, [el("b", { text: g.camp }), el("div", { class: "muted", text: `${campTitle(g)} \u00b7 ${plural(g.kids.length, "child", "children")}` }),
+        el("label", { class: "camp-uses", title: "For every week of this camp. Untick it to hide the class code and nicknames (anything typed in is kept)." }, [uses, el("span", { text: "Uses Tinkercad" })])]),
+      ...(g.tinkercad ? [el("label", { class: "camp-code" }, [el("span", { text: "Tinkercad class code" }), code])] : []), roster, email, remove]),
     el("div", { class: "camp-table" }, [el("table", {}, [el("thead", {}, [head]), body])]),
     campCardMaterials(g),
   ]);
@@ -5630,8 +5645,8 @@ function openCampEmail(group) {
   document.getElementById("campEmailTitle").textContent = `Email all parents: ${group.camp}, ${campTitle(group)}`;
   const select = document.getElementById("campEmailTemplate");
   select.innerHTML = "";
-  emailTemplates().filter((t) => t.id !== "missed").forEach((t) => select.appendChild(el("option", { value: t.id, text: t.label })));
-  setCampTemplate(window.ninjaParentEmail.CAMP_ID);
+  emailTemplates().filter((t) => t.id !== "missed" && (group.tinkercad || !window.ninjaParentEmail.isTinkercadTemplate(t))).forEach((t) => select.appendChild(el("option", { value: t.id, text: t.label })));
+  setCampTemplate(group.tinkercad ? window.ninjaParentEmail.CAMP_ID : window.ninjaParentEmail.CAMP_FILES_ID);
   document.getElementById("campEmailBlanks").innerHTML = "";
   renderCampEmail();
   document.getElementById("campEmailOverlay").classList.add("open");

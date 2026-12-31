@@ -321,8 +321,8 @@
 
     <!-- ============ DRIVE FOLDERS ============ -->
     <section id="tab-camps" class="tab-panel">
-      <p class="page-intro">Who is in each camp, from the camp schedule file. Type in the Tinkercad class code and each
-        child's nickname, then email the parents so their designs can be opened from home. <b>Materials</b> keeps the
+      <p class="page-intro">Who is in each camp, from the camp schedule file. Email a camp's parents a link to its
+        files (Padlet, Google Drive&hellip;), or, for camps that use Tinkercad, how to open their child's designs from home. <b>Materials</b> keeps the
         lesson plans, handouts, links and notes for each camp.</p>
       <div class="view-toggle">
         <button class="toggle-btn active" id="campsSignupsBtn">Sign-ups</button>
@@ -1065,12 +1065,12 @@
   <div class="modal-overlay" id="campEmailOverlay">
     <div class="modal wide">
       <h2 id="campEmailTitle">Email all parents</h2>
-      <p class="muted">One email per family, with their own child's nickname filled in (brothers and sisters share one email).
+      <p class="muted">One email per family, with their own details filled in (brothers and sisters share one email).
         Nothing is sent by the app: each button opens a ready-made email in Outlook, and you press Send.</p>
       <div class="field"><label for="campEmailTemplate">Start from</label><select id="campEmailTemplate"></select></div>
       <div class="field"><label for="campEmailSubject">Subject</label><input type="text" id="campEmailSubject"></div>
       <div class="field"><label for="campEmailBody">Message</label><textarea id="campEmailBody" rows="10"></textarea>
-        <div class="hint">Filled in for each family: {parent}, {ninja}, {camp}, {class code}, {nickname}, {day} (the camp dates) and {time}.
+        <div class="hint">Filled in for each family: {parent}, {ninja}, {camp}, {day} (the camp dates) and {time}; for Tinkercad camps also {class code} and {nickname}.
           Changes here are for this time only; to keep them, edit the template in Settings.</div></div>
       <div class="field" id="campEmailBlanksField"><label>Fill in the blanks</label><div id="campEmailBlanks" class="email-blanks"></div></div>
       <p id="campEmailSummary"></p>

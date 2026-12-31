@@ -76,7 +76,7 @@ await api(A, "POST", "/api/camps/import/confirm", { add: [{ start_date: "2026-12
 await sync(A); await sync(B);
 check("a camp sign-up reaches the server", server("camp_signups").length === 1 && server("camp_signups")[0].name === "Camp Kid");
 check("a regular account is never sent camp sign-ups", local(B, "SELECT * FROM camp_signups").length === 0);
-for (const [method, url] of [["GET", "/api/camps"], ["POST", "/api/camps/import"], ["POST", "/api/camps/import/confirm"], ["PUT", "/api/camps/class-code"], ["PUT", "/api/camps/nickname"], ["POST", "/api/camps/email-sent"], ["POST", "/api/camps/remove"],
+for (const [method, url] of [["GET", "/api/camps"], ["POST", "/api/camps/import"], ["POST", "/api/camps/import/confirm"], ["PUT", "/api/camps/class-code"], ["PUT", "/api/camps/nickname"], ["PUT", "/api/camps/tinkercad"], ["POST", "/api/camps/email-sent"], ["POST", "/api/camps/remove"],
   ["POST", "/api/camps/roster"], ["GET", "/api/camps/materials"], ["POST", "/api/camps/materials"], ["PUT", "/api/camps/materials/m-1"], ["DELETE", "/api/camps/materials/m-1"], ["GET", "/api/camps/materials/m-1/file"]]) {
   const { error } = await tryApi(B, method, url, {});
   check(`regular account: ${method} ${url} is refused`, error && error.status === 403, error && error.message);

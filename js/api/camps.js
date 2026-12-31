@@ -2,7 +2,7 @@
 // Reading and comparing the file is in js/lib/camps.js. The shared database refuses this table to
 // regular accounts too (policy admins_all on camp_signups and camp_materials in supabase/schema.sql).
 
-import { conn } from "../core/db.js";
+import { conn, getSetting } from "../core/db.js";
 import { route } from "./router.js";
 import { ApiError, pyStr } from "../lib/util.js";
 import { requireAdmin } from "../core/role.js";
@@ -11,14 +11,30 @@ import { looksLikeOldExcel, looksLikeXlsx, readXlsx } from "../lib/xlsx_read.js"
 import { cleanMaterial, groupMaterials } from "../lib/camp_materials.js";
 import { cleanFileName } from "../lib/print_queue.js";
 import { generateCampRosterPdf } from "../pdf/camp_roster.js";
-import { campKey, campUid, compareCamps, FILE_FIELDS, groupCamps, parseCampSheets } from "../lib/camps.js";
+import { campKey, campUid, compareCamps, FILE_FIELDS, campNameKey, groupCamps, parseCampSheets, TINKERCAD_SETTING, usesTinkercad } from "../lib/camps.js";
 
 const allRows = () => conn.all("SELECT * FROM camp_signups");
 const short = (v, max = 200) => pyStr(v).trim().slice(0, max);
 
 route("GET", "/api/camps", () => {
   requireAdmin("see the camps");
-  return groupCamps(allRows());
+  return campsNow();
+});
+
+// Every camp, each with `tinkercad`: whether it uses Tinkercad (one answer per camp name, for every week).
+function campsNow() {
+  const rows = allRows(), saved = getSetting(TINKERCAD_SETTING, {});
+  return groupCamps(rows).map((g) => ({ ...g, tinkercad: usesTinkercad(g.camp, saved, rows) }));
+}
+
+// Body: { camp, uses: true / false }. Class codes and nicknames already typed in are kept.
+route("PUT", "/api/camps/tinkercad", ({ body }) => {
+  requireAdmin("change what a camp uses");
+  const key = campNameKey(short(body.camp));
+  if (!key) throw new ApiError("Say which camp.");
+  const value = { ...getSetting(TINKERCAD_SETTING, {}), [key]: !!body.uses };
+  conn.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [TINKERCAD_SETTING, JSON.stringify(value)]);
+  return { ok: true, tinkercad: !!body.uses };
 });
 
 async function readSheets(file) {
@@ -119,7 +135,7 @@ route("POST", "/api/camps/remove", ({ body }) => {
 route("POST", "/api/camps/roster", async ({ body }) => {
   requireAdmin("print a camp roster");
   const keys = new Set(Array.isArray(body.keys) ? body.keys : []);
-  const groups = groupCamps(allRows()).filter((g) => keys.has(g.key));
+  const groups = campsNow().filter((g) => keys.has(g.key));
   if (!groups.length) throw new ApiError("There is no camp to print. It may have just been changed: refresh and try again.");
   return generateCampRosterPdf(groups);
 });

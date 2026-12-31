@@ -266,6 +266,21 @@ export function groupCamps(rows) {
     (slotStartMinutes(a.time_slot) ?? 9999) - (slotStartMinutes(b.time_slot) ?? 9999) || a.camp.localeCompare(b.camp));
 }
 
+/** The setting that says which camps use Tinkercad: { "3d printing": true, "robotics": false }, by camp name. */
+export const TINKERCAD_SETTING = "camp_tinkercad";
+export const campNameKey = (camp) => nameKey(camp);
+
+/**
+ * Does this camp use Tinkercad (class code, nicknames, the Tinkercad email)? What an admin picked wins.
+ * Until then: yes when a code or nickname was already typed in for it, or its name says 3D printing / design.
+ */
+export function usesTinkercad(camp, saved, rows = []) {
+  const picked = saved && saved[campNameKey(camp)];
+  if (typeof picked === "boolean") return picked;
+  return rows.some((r) => campNameKey(r.camp) === campNameKey(camp) && (r.class_code || r.nickname)) ||
+    /tinkercad|\b3-?d\b.*(print|design|model)|(print|design|model).*\b3-?d\b/i.test(camp);
+}
+
 /** One entry per family in a camp: { key, emails, phones, parentName, ninjas, kids }. */
 export function campFamilies(group) {
   const byUid = new Map(group.kids.map((k) => [k.uid, k]));

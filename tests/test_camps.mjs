@@ -5,8 +5,8 @@ import { check, finish } from "./helpers.mjs";
 import { openDatabase, conn } from "../js/core/db.js";
 import { handleRequest } from "../js/api/index.js";
 import { readXlsx } from "../js/lib/xlsx_read.js";
-import { campDatesLabel, campEmail, campFamilies, groupCamps, parentName, parseCampDates, parseCampSheets, similarNames, tidyTime } from "../js/lib/camps.js";
-import { TEMPLATES } from "../js/lib/parent_email.js";
+import { campDatesLabel, campEmail, campFamilies, groupCamps, parentName, parseCampDates, parseCampSheets, similarNames, tidyTime, usesTinkercad } from "../js/lib/camps.js";
+import { TEMPLATES, isCampTemplate, isTinkercadTemplate } from "../js/lib/parent_email.js";
 import { MAX_MATERIAL_BYTES } from "../js/lib/camp_materials.js";
 import { campDays, generateCampRosterPdf } from "../js/pdf/camp_roster.js";
 
@@ -145,6 +145,22 @@ same("what is missing is listed", campEmail({ ...group, class_code: "" }, famili
 check("no other family's nickname is in an email", !/miap|leop/.test(campEmail(group, families.find((f) => f.kids.length === 1), template).body));
 check("another template works too", campEmail(group, families[0], { subject: "{camp}", body: "{day}{time}" }).body === "Dec 28 - 31, 202612:30 PM - 3:30 PM");
 
+// ---- camps that don't use Tinkercad, and the files and links email
+same("a guess until someone picks", ["3D Printing", "Intro to 3D Design", "Tinkercad Fun", "JR Lego", "Robotics", "3D Movie Making"].map((c) => usesTinkercad(c, {})), [true, true, true, false, false, false]);
+check("a camp with a class code already uses it", usesTinkercad("Robotics", {}, [{ camp: "robotics", class_code: "ABC" }]));
+const tink = async () => (await handleRequest("GET", "/api/camps")).map((c) => `${c.camp}:${c.tinkercad}`).join();
+same("on the page", await tink(), "JR Lego:false,3D Printing:true");
+await handleRequest("PUT", "/api/camps/tinkercad", { camp: " 3d printing", uses: false });
+await handleRequest("PUT", "/api/camps/tinkercad", { camp: "JR Lego", uses: true });
+same("what an admin picks wins, even with a class code", await tink(), "JR Lego:true,3D Printing:false");
+check("the class code is kept", (await handleRequest("GET", "/api/camps")).find((c) => c.camp === "3D Printing").class_code === "ABC-123");
+const files = TEMPLATES.find((t) => t.id === "camp-files");
+same("which templates go where", [isCampTemplate(files), isTinkercadTemplate(files), isTinkercadTemplate(template), isCampTemplate(TEMPLATES.find((t) => t.id === "general")), isCampTemplate({ id: "mine", subject: "{ Camp } news", body: "" })], [true, false, true, false, true]);
+const al = families.find((f) => f.kids.length === 1);
+same("files and links needs no Tinkercad details", campEmail({ ...group, class_code: "" }, al, files).missing, ["what you are sharing", "link"]);
+const shared = campEmail(group, al, { ...files, blanks: { "what you are sharing": "photos", link: "https://padlet.com/x/y?a=1&b={day}" } });
+check("the link goes in exactly as pasted", !shared.missing.length && shared.body.includes("\n\nhttps://padlet.com/x/y?a=1&b=") && /sharing photos from Al's camp/.test(shared.body), shared);
+
 // ---- materials: kept by the camp's name
 const materials = async () => handleRequest("GET", "/api/camps/materials");
 const of = (list, camp) => list.find((c) => c.camp.toLowerCase() === camp.toLowerCase());
@@ -184,6 +200,7 @@ check("one camp, one page", sheet.getPageCount() === 1 && roster.count === camps
 const many = { ...group, kids: Array.from({ length: 40 }, (_, i) => ({ ...kid(`Kid ${i} 李`, "n"), age: "9", phone: "4165550100", comments: "Allergic to peanuts. ".repeat(20) + "x".repeat(300) })) };
 const long = await generateCampRosterPdf([many, group]);
 check("a long roster runs onto more pages, whatever is typed in it", long.pages > 2 && long.count === 43, long.pages);
+check("a roster without Tinkercad", (await generateCampRosterPdf([{ ...group, tinkercad: false }])).pages === 1);
 check("a camp that is gone says so", /refresh/.test(await fails(post("/api/camps/roster", { keys: ["gone"] }))));
 
 finish("camps");

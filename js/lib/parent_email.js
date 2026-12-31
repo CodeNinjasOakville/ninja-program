@@ -78,6 +78,18 @@ export const TEMPLATES = [
       "Questions? Just reply to this email.\n",
   },
   {
+    id: "camp-files",
+    label: "Camp: files and links (Padlet, Google Drive...)",
+    subject: "{camp}: files from {ninja}'s camp",
+    body:
+      "Hi {parent},\n\n" +
+      "Thank you for joining us for {camp} ({day}). We are sharing [what you are sharing] from {ninja}'s camp. You can open it here:\n\n" +
+      "[link]\n\n" +
+      "The link opens in a web browser. If it doesn't open or asks for permission, just reply to this email and we will help.\n\n" +
+      "Please keep the link private, as other children's work may be there too.\n\n" +
+      "We hope to see {ninja} again soon!\n",
+  },
+  {
     id: "general",
     label: "General note to parents",
     subject: "",
@@ -88,9 +100,14 @@ export const TEMPLATES = [
 /** The setting admins save their own templates in: { templates: [{id, label, subject, body}], missed_text }. */
 export const TEMPLATES_SETTING = "message_templates";
 export const MISSED_ID = "missed";
-/** The email the Camps page starts on (js/lib/camps.js also fills in {camp}, {class code} and {nickname}). */
-export const CAMP_ID = "camp";
-const ALWAYS_KEPT = [MISSED_ID, CAMP_ID]; // used by a button, so they can be changed but not deleted
+/** The emails the Camps page starts on (js/lib/camps.js also fills in {camp}, {class code} and {nickname}). */
+export const CAMP_ID = "camp";              // a camp that uses Tinkercad
+export const CAMP_FILES_ID = "camp-files";  // any other camp
+/** Uses something only the Camps page can fill in, so it is offered there and not on the Ninjas page. */
+export const isCampTemplate = (t) => t.id === CAMP_ID || t.id === CAMP_FILES_ID || /\{\s*(camp|class code|nickname)\s*\}/i.test(`${t.subject}\n${t.body}`);
+/** Needs a Tinkercad class code or nickname, so it is only offered for camps that use Tinkercad. */
+export const isTinkercadTemplate = (t) => t.id === CAMP_ID || /\{\s*(class code|nickname)\s*\}/i.test(`${t.subject}\n${t.body}`);
+const ALWAYS_KEPT = [MISSED_ID, CAMP_ID, CAMP_FILES_ID]; // used by a button, so they can be changed but not deleted
 const MAX_TEMPLATES = 40;
 
 function slug(text) {
@@ -99,7 +116,7 @@ function slug(text) {
 
 /**
  * Tidy a list of templates before saving: names required, ids kept (or made from the name) and
- * never repeated, "Blank" left out (it is always offered), and the missed-class and camp ones always kept.
+ * never repeated, "Blank" left out (it is always offered), and the missed-class and two camp ones always kept.
  */
 export function cleanTemplates(list) {
   if (!Array.isArray(list)) throw new Error("templates must be a list");

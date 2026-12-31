@@ -510,7 +510,7 @@ Turning CRM emails into leads is set up once by the admin: an Outlook rule forwa
 
 Admins only. The **Camps** page shows every child signed up for a camp, one box per camp with its dates and time. It opens on the camp week that is on now or comes next; pick another week, or **All weeks**, at the top. The search box finds a camp, child, parent, email or phone number.
 
-Each camp has a box for its **Tinkercad class code**, and each child has a box for their **Tinkercad nickname** and shows when their parent was **Last emailed**. Both boxes save when you leave them or press Enter.
+Each child shows when their parent was **Last emailed**. Tick **Uses Tinkercad** on a camp that uses it: the camp then has a box for its **Tinkercad class code**, and each child a box for their **Tinkercad nickname**. Untick it on other camps to hide them. One tick covers every week of the camp with that name, and unticking keeps anything already typed in. Until you pick, the app goes by the name (3D printing, 3D design or Tinkercad) and by whether a code or nickname was already typed in. Both boxes save when you leave them or press Enter.
 
 The page has two views: **Sign-ups** (this one) and **Materials**, the files, links and notes for running each camp (see **Camp materials**).
 
@@ -526,9 +526,20 @@ Import the file again whenever it changes. Class codes, nicknames and email date
 
 **How the file is read:** every sheet with a **Name of Camp** column and a **Ninja Name** (or Child Name, Name of Child, Name of Ninja) column is read; other sheets, like the sensei schedule and totals, are skipped. The dates and time come from **Date of Camp:** and **Time:** above the table. Parents Name, Age, Email Address, Phone Number and Comments are used when they are there. A parent typed as "Lee, Kim" is saved as Kim Lee.
 
+### Sending parents a Padlet, Google Drive or other link
+
+For photos, project files or anything else that is behind a link:
+
+1. Make sure the link can be opened by anyone who has it (in Google Drive: Share → Anyone with the link).
+2. Press **✉ Email all parents** on the camp. Camps that don't use Tinkercad start on **Camp: files and links**; on a Tinkercad camp, pick it under **Start from**.
+3. Under **Fill in the blanks**, type **what you are sharing** (for example: photos and project files) and paste the **link**.
+4. Press **Open next email** once per family, and press **Send** in Outlook each time.
+
+Every family gets the same link. For other camp emails, add your own templates under **Settings → Message templates**: one that uses **{camp}** is offered on the Camps page.
+
 ### Giving families their Tinkercad login
 
-Parents and children can open the camp's 3D designs from home with the class code and the child's nickname.
+For camps with **Uses Tinkercad** ticked. Parents and children can open the camp's 3D designs from home with the class code and the child's nickname.
 
 1. In Tinkercad, open the class to see its class code and each student's nickname.
 2. On the Camps page, type the code into **Tinkercad class code** and each child's **Tinkercad nickname**, exactly as they are in Tinkercad.
@@ -564,7 +575,7 @@ Materials are for admins only, like the rest of the Camps page. To give one to a
 
 ### Printing a camp roster
 
-Press **🖨 Roster** on a camp to save a PDF to print: each child with their age, parent, phone number, Tinkercad nickname and comments (such as allergies), and a box to tick for each day of the camp. Weekends are left out. **More ▾ → Print rosters of all camps shown** makes one PDF with every camp on the screen, each starting on its own page.
+Press **🖨 Roster** on a camp to save a PDF to print: each child with their age, parent, phone number, comments (such as allergies) and, for Tinkercad camps, nickname, and a box to tick for each day of the camp. Weekends are left out. **More ▾ → Print rosters of all camps shown** makes one PDF with every camp on the screen, each starting on its own page.
 
 > The roster has families' details on it. Keep it with staff and shred it after the camp.
 
@@ -617,13 +628,14 @@ The ready-made messages under **Start from** in the Email parents window are kep
 - **+ Add a template** adds a new one at the bottom.
 - **↑ Move up** and **↓ Move down** change the order under Start from. **Delete template** removes one.
 - The template marked **used for Missed** is the email the Missed button uses. It can be changed but not deleted.
-- The template marked **used for Camps** is the email the Camps page starts from. It can be changed but not deleted, and it can also use **{camp}**, **{class code}** and **{nickname}**. It is offered on the Camps page only.
+- The templates marked **used for Tinkercad camps** and **used for other camps** are the emails the Camps page starts from. They can be changed but not deleted.
+- Any template can use **{camp}**, and for Tinkercad camps **{class code}** and **{nickname}**. A template that uses one of these is offered on the Camps page only.
 - **Missed class text message** is the text the Missed button gives you to paste into the CRM.
 - Press **Save templates**. Nothing changes for the team until you do, and a teammate's update does not wipe what you are typing.
 
 In templates, **{parent}**, **{ninja}**, **{day}** and **{time}** are filled in for each family, and anything in [square brackets], such as [first day], gets a box to fill in when the message is sent.
 
-> Until an admin saves templates for the first time, the app offers its built-in ones (Holiday closure, Class cancelled, Missed class, Camp: Tinkercad designs from home, General note).
+> Until an admin saves templates for the first time, the app offers its built-in ones (Holiday closure, Class cancelled, Missed class, Camp: Tinkercad designs from home, Camp: files and links, General note).
 
 ### Your account
 

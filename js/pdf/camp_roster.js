@@ -1,5 +1,5 @@
 // Printable camp rosters: one camp session per page (more if it doesn't fit) with each child's age,
-// parent, phone, Tinkercad nickname and comments, and a box to tick for each day of the camp.
+// parent, phone, Tinkercad nickname (when the camp uses Tinkercad) and comments, and a box to tick for each day of the camp.
 // It has families' details on it, so it is for staff only (it says so at the bottom).
 
 import { campDatesLabel } from "../lib/camps.js";
@@ -23,7 +23,7 @@ export function campDays(start, end) {
   return (weekdays.length ? weekdays : all).slice(0, MAX_DAYS).map(({ iso, label, date }) => ({ iso, label, date }));
 }
 
-/** groups: from groupCamps (js/lib/camps.js). Returns { bytes, filename, count (children), pages }. */
+/** groups: from groupCamps (js/lib/camps.js), each with tinkercad: false to leave out the class code and nicknames. Returns { bytes, filename, count (children), pages }. */
 export async function generateCampRosterPdf(groups) {
   if (!groups.length) throw new Error("No camps to print.");
   const { PDFDocument, StandardFonts, rgb } = globalThis.PDFLib;
@@ -60,7 +60,9 @@ export async function generateCampRosterPdf(groups) {
     const days = campDays(g.start_date, g.end_date);
     const right = PAGE[0] - MARGIN, daysX = right - days.length * DAY_W;
     const room = daysX - MARGIN - 22 - 30;   // for child, parent, phone and nickname
-    const cols = [["#", 22], ["CHILD", room * 0.32], ["AGE", 30], ["PARENT", room * 0.26], ["PHONE", room * 0.21], ["NICKNAME", room * 0.21]];
+    const tinkercad = g.tinkercad !== false;
+    const cols = tinkercad ? [["#", 22], ["CHILD", room * 0.32], ["AGE", 30], ["PARENT", room * 0.26], ["PHONE", room * 0.21], ["NICKNAME", room * 0.21]]
+      : [["#", 22], ["CHILD", room * 0.4], ["AGE", 30], ["PARENT", room * 0.34], ["PHONE", room * 0.26]];
     const xs = cols.map((_, i) => MARGIN + cols.slice(0, i).reduce((sum, c) => sum + c[1], 0));
     let page, y;
 
@@ -72,7 +74,7 @@ export async function generateCampRosterPdf(groups) {
       page.drawText("Sensei: ______________________", { x: right - 175, y, size: 11, font, color: ink });
       y -= 18;
       const kids = `${g.kids.length} ${g.kids.length === 1 ? "child" : "children"}`;
-      page.drawText(safe([campDatesLabel(g.start_date, g.end_date), g.time_slot, kids, g.class_code && `Tinkercad class code: ${g.class_code}`].filter(Boolean).join("   |   ")),
+      page.drawText(safe([campDatesLabel(g.start_date, g.end_date), g.time_slot, kids, tinkercad && g.class_code && `Tinkercad class code: ${g.class_code}`].filter(Boolean).join("   |   ")),
         { x: MARGIN, y, size: 11, font, color: muted });
       y -= 28;
       cols.forEach(([label], i) => page.drawText(label, { x: xs[i], y, size: 9, font: bold, color: muted }));
@@ -89,7 +91,7 @@ export async function generateCampRosterPdf(groups) {
     newPage(false);
     g.kids.forEach((k, n) => {
       count++;
-      const cells = [String(n + 1), k.name, k.age, k.parent_name, k.phone, k.nickname]
+      const cells = [String(n + 1), k.name, k.age, k.parent_name, k.phone, k.nickname].slice(0, cols.length)
         .map((v, i) => wrap(v, i === 1 ? bold : font, 10.5, cols[i][1] - 6));
       const notes = wrap(k.comments, font, 9, daysX - xs[1] - 10);
       const height = Math.max(...cells.map((c) => c.length), 1) * 13 + notes.length * 11 + 12;
